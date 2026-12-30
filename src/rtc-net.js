@@ -318,7 +318,7 @@ export class RtcNet {
     //  • discrete events (shoot / pass / set-piece take / switch) are one-shot
     //    and MUST NOT drop — a dropped shot = "press again to take the free
     //    kick" — so they ALWAYS go over the reliable 'evt' channel.
-    const mv = { a: d.a, s: d.s, m: d.m };
+    const mv = { c:d.c, a: d.a, s: d.s, m: d.m };
     if (this.connRt?.open) this.connRt.send({ t: 'input', d: mv });
     else if (this.conn?.open) this.conn.send({ t: 'input', d: mv });
     if (d.e?.length && this.conn?.open) this.conn.send({ t: 'input', d: { e: d.e } });

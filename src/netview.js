@@ -67,7 +67,7 @@ export class NetView {
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 28),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: '#f2ff48', toneMapped: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide }),
     );
     ring.rotation.x = -Math.PI / 2;
     this.marker = ring;
@@ -127,6 +127,7 @@ export class NetView {
       if ((fx & 64) && !(p.fx & 64)) p.rig.chipT = 0.4;
       if ((fx & 256) && !(p.fx & 256)) { p.rig.diveT = 0.62; p.rig.diveDir = (fx & 512) ? 1 : -1; }
       if ((fx & 1024) && !(p.fx & 1024)) p.rig.headT = 0.42;
+      if ((fx & 4096) && !(p.fx & 4096)) p.rig.volleyT = 0.44;
       p.rig.holdBall = !!(fx & 128);
       p.rig.carrying = !!(fx & 2048); // close-control stride on the carrier
       p.fx = fx;
@@ -188,7 +189,7 @@ export class NetView {
       // Same model the host runs for a human seat: ease velocity toward dir*speed.
       // Sprint prediction respects the host-reported stamina so an empty tank
       // doesn't predict a burst the host will refuse (reconcile would yank back).
-      const sp = intent.sprint && this.mySta() > 0.05 ? PLAYER.sprint : PLAYER.speed;
+      const sp = intent.close && me.rig.carrying ? 4.7 : intent.sprint && this.mySta() > 0.05 ? PLAYER.sprint : PLAYER.speed;
       _vt.set(intent.dir.x * sp, 0, intent.dir.z * sp);
       pr.vel.lerp(_vt, damp(9, dt));
       pr.pos.x = clamp(pr.pos.x + pr.vel.x * dt, -FIELD.halfL - 2, FIELD.halfL + 2);

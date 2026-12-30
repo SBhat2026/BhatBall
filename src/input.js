@@ -6,7 +6,7 @@ const MOVE = {
 };
 const HANDLED = new Set([
   ...Object.keys(MOVE), 'Space', 'KeyJ', 'KeyK', 'KeyL', 'KeyI', 'KeyQ', 'KeyE',
-  'KeyB', 'KeyC', 'KeyH', 'KeyP', 'KeyM', 'Tab', 'Escape', 'ShiftLeft', 'ShiftRight', 'Enter',
+  'KeyF', 'KeyB', 'KeyC', 'KeyH', 'KeyP', 'KeyM', 'Tab', 'Escape', 'ShiftLeft', 'ShiftRight', 'Enter',
 ]);
 
 export class Input {
@@ -72,7 +72,8 @@ export class Input {
   aimPoint() { return this._aimNow(); }
 
   _press(c) {
-    if (c === 'Space') this.charging = { type: 'shoot', t0: performance.now() };
+    if (c === 'KeyF') this.closeSince = performance.now();
+    else if (c === 'Space') this.charging = { type: 'shoot', t0: performance.now() };
     else if (c === 'KeyI') this.charging = { type: 'finesse', t0: performance.now() };
     else if (c === 'KeyJ') this.charging = { type: 'pass', t0: performance.now() };
     else if (c === 'KeyL') this.charging = { type: 'chip', t0: performance.now() };
@@ -89,6 +90,7 @@ export class Input {
   }
 
   _release(c) {
+    if (c === 'KeyF' && performance.now() - this.closeSince < 220) this.events.push({ type:'nutmeg' });
     if (this.charging?.mouse) return; // mouse owns the charge
     if (c === 'Space' && this.charging?.type === 'shoot')
       this.events.push({ type: 'shoot', power: this.chargePower(), aim: this._aimNow() });
@@ -116,6 +118,7 @@ export class Input {
     return len > 0 ? { x: x / len, z: z / len } : { x: 0, z: 0 };
   }
 
+  closeControl() { return this.down.has('KeyF'); }
   sprinting() { return this.down.has('ShiftLeft') || this.down.has('ShiftRight'); }
 
   takeEvents() { const e = this.events; this.events = []; return e; }

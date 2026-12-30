@@ -1,3 +1,4 @@
+import { Impact } from './impact.js';
 import { Hosted } from './hosted.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -32,7 +33,7 @@ import { TRAINED_NET } from './policy.js';
 // --- renderer -------------------------------------------------------------
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -54,7 +55,7 @@ function makeComposer(scene, preset) {
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(
     new THREE.Vector2(innerWidth, innerHeight),
-    preset.floodlights ? 0.55 : 0.28, 0.6, 0.82,
+    preset.floodlights ? 0.35 : 0.12, 0.48, 0.9,
   ));
   composer.addPass(new OutputPass());
   return composer;
@@ -396,7 +397,7 @@ function buildScene(stadiumId) {
   const cam = new GameCamera(camera);
   const reticle = makeReticle(scene);
   const passRing = makePassRing(scene);
-  return { scene, sfx, confetti, cam, reticle, passRing, composer: makeComposer(scene, preset), preset };
+  return { scene, impact:new Impact(scene), sfx, confetti, cam, reticle, passRing, composer: makeComposer(scene, preset), preset };
 }
 
 // --- goal replays (single-player): goal cam → player cam → cinematic ---------
@@ -500,6 +501,7 @@ function stepReplay(g, dt) {
     if ((fx & 64) && !(r.fxPrev[k] & 64)) rig.chipT = 0.4;
     if ((fx & 256) && !(r.fxPrev[k] & 256)) { rig.diveT = 0.62; rig.diveDir = (fx & 512) ? 1 : -1; }
     if ((fx & 1024) && !(r.fxPrev[k] & 1024)) rig.headT = 0.42;
+    if ((fx & 4096) && !(r.fxPrev[k] & 4096)) rig.volleyT = 0.44;
     rig.holdBall = !!(fx & 128);
     r.fxPrev[k] = fx;
     animateRig(rig, a[3] + (b[3] - a[3]) * q, dt * st.rate);
@@ -571,7 +573,14 @@ function startHostedMatch(cfg) {
     hooks: {
       banner: (text, ms) => { showBanner(text, ms); castAll({ k: 'banner', text, ms }); },
       coach: (msg) => coachToast(msg),
-      evt: (t, d) => booth.evt(t, d),
+      evt: (t, d) => {
+        booth.evt(t, d);
+        if (t === 'skill' || (t === 'shot' && ['drive','volley','bicycle'].includes(d.kind))) {
+          const {x,y,z} = match.ball.pos;
+          base.impact.burst(x,y,z);
+          castAll({ k:'impact', x,y,z });
+        }
+      },
       onGoal: (scorer, x, z, toucher) => {
         base.confetti.burst(x, z);
         base.sfx.goal(x);
@@ -1163,7 +1172,7 @@ function openAvatarViewer() {
   $('avatar3dOverlay').classList.remove('hidden');
   const cv = $('avatar3d');
   const vr = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-  vr.setPixelRatio(Math.min(devicePixelRatio, 2));
+  vr.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   vr.setSize(cv.width, cv.height, false);
   const scene = new THREE.Scene();
   scene.add(new THREE.AmbientLight('#ffffff', 0.85));
@@ -1951,6 +1960,7 @@ function handleCast(d) {
         }
       }
       break;
+    case 'impact': game?.impact?.burst(d.x,d.y,d.z); break;
     case 'sfx': audio.event(d.n, d.a); break;
     case 'end':
       showBanner(d.text, 3000);
@@ -1989,7 +1999,8 @@ function handleCast(d) {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, 1 / 30);
+  const elapsedFrame = Math.min((now - last) / 1000, 1 / 15);
+  const dt = Math.min(elapsedFrame, 1 / 30);
   last = now;
 
   const events = input.takeEvents();
@@ -2000,6 +2011,7 @@ function frame(now) {
     return;
   }
   if (!game) return;
+  game.impact.update();
   updateAim();
 
   const gameplay = [];
@@ -2022,12 +2034,12 @@ function frame(now) {
       game.sendT -= dt;
       if (game.sendT <= 0 || gameplay.length) {
         game.sendT = Math.min(0, game.sendT) + 1 / 30;
-        net.sendInput({ a: input.moveDir(), s: input.sprinting(), e: gameplay, m: input.aimPoint() });
+        net.sendInput({ c:input.closeControl(), a: input.moveDir(), s: input.sprinting(), e: gameplay, m: input.aimPoint() });
       }
     }
     updateReticle(game);
     // feed local intent so the view can client-side-predict my own avatar
-    const intent = clientSide ? { dir: input.moveDir(), sprint: input.sprinting() } : null;
+    const intent = clientSide ? { dir: input.moveDir(), close:input.closeControl(), sprint: input.sprinting() } : null;
     game.view.update(dt, intent);
     game.confetti.update(dt);
     game.sfx.update(dt);
@@ -2038,6 +2050,7 @@ function frame(now) {
     $('playerChip').textContent = game.view.myName() ?? '';
     updateStaminaBar(clientSide ? game.view.mySta() : null, false);
     const charging = input.charging;
+    $('powerwrap').classList.toggle('shooting', charging?.type === 'shoot');
     $('powerwrap').style.opacity = charging ? 1 : 0;
     if (charging) $('powerbar').style.width = `${input.chargePower() * 100}%`;
     game.composer.render();
@@ -2087,7 +2100,7 @@ function frame(now) {
       const FIXED = 1 / 60;
       if (!game.evBuf) game.evBuf = {};
       for (const k in evmap) (game.evBuf[k] ??= []).push(...evmap[k]);
-      game.acc = (game.acc ?? 0) + dt * scale;
+      game.acc = (game.acc ?? 0) + elapsedFrame * scale;
       let steps = 0;
       while (game.acc >= FIXED && steps < 4) {
         game.match.update(FIXED, inputs, game.evBuf);
@@ -2141,6 +2154,7 @@ function frame(now) {
   );
 
   const charging = input.charging;
+  $('powerwrap').classList.toggle('shooting', charging?.type === 'shoot');
   $('powerwrap').style.opacity = charging ? 1 : 0;
   if (charging) $('powerbar').style.width = `${input.chargePower() * 100}%`;
 

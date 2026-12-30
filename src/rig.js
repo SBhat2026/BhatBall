@@ -6,6 +6,15 @@ import { PLAYER } from './config.js';
 // Kits can carry a torso pattern (Argentina stripes, Croatia checkers).
 // The whole rig renders at PLAYER.vis scale — proportions untouched.
 
+function inkEdges(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    float edge = smoothstep(0.08, 0.38, abs(dot(normal, normalize(vViewPosition))));
+    vec3 saturated = mix(vec3(dot(outgoingLight, vec3(0.2126,0.7152,0.0722))), outgoingLight, 1.22);
+    outgoingLight = mix(vec3(0.018,0.012,0.05), max(vec3(0.0),saturated)*1.24, 0.31+0.69*edge);
+    #include <opaque_fragment>
+  `);
+}
+
 const HAIR_COLORS = ['#2e2a28', '#4a3826', '#7a5a38', '#c9b18a', '#5a5f6b'];
 const numberTexCache = new Map();
 const kitTexCache = new Map();
@@ -95,6 +104,8 @@ export function buildRig(kit, skinTone, isGK, opts = {}) {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
+    // Ink the grazing edges and lift the lit planes without extra outline draws.
+    if (m.isMeshStandardMaterial) m.onBeforeCompile = inkEdges;
     parent.add(mesh);
     return mesh;
   };
@@ -164,9 +175,9 @@ export function buildRig(kit, skinTone, isGK, opts = {}) {
   // counter-scaled so tag legibility doesn't shrink with the rig
   if (opts.name && canPaint) {
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: nameTexture(opts.name), transparent: true, opacity: 0.82, depthWrite: false,
+      map: nameTexture(opts.name), transparent: true, opacity: 0.96, depthWrite: false,
     }));
-    tag.scale.set(1.9 / (PLAYER.vis ?? 1), 0.48 / (PLAYER.vis ?? 1), 1);
+    tag.scale.set(2.65 / (PLAYER.vis ?? 1), 0.67 / (PLAYER.vis ?? 1), 1);
     tag.position.set(0, 2.32, 0);
     tag.renderOrder = 5;
     g.add(tag);
@@ -311,6 +322,25 @@ export function animateRig(rig, speed, dt) {
   g.position.y = 0;
   rig.torso.rotation.x = 0;
   rig.armL.rotation.z = 0; rig.armR.rotation.z = 0;
+
+  // Side volley. Plant, turn the hips, sweep across, then land.
+  if (rig.volleyT > 0) {
+    rig.volleyT = Math.max(0, rig.volleyT - dt);
+    rig.kickT = 0;
+    const q = 1 - rig.volleyT / 0.44;
+    const lift = Math.sin(q * Math.PI);
+    g.position.y = 0.32 * lift;
+    g.rotation.z = 0.68 * lift;
+    rig.torso.rotation.y = -0.64 * lift;
+    rig.legR.rotation.x = -1.98 * Math.sin(Math.pow(q, 0.7) * Math.PI);
+    rig.legR.rotation.z = -0.65 * lift;
+    rig.legL.rotation.x = 0.52 * lift;
+    rig.kneeL.rotation.x = -0.88 * lift;
+    rig.kneeR.rotation.x = -0.2 * lift;
+    rig.armL.rotation.z = -1.48 * lift;
+    rig.armR.rotation.z = 1.1 * lift;
+    return;
+  }
 
   // --- throw-in release: arms whip from overhead to full follow-through ---
   if (rig.throwT > 0) {

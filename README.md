@@ -28,6 +28,8 @@ Pick your team, an opponent (or 🎲 Random), a stadium, difficulty, and match l
 | **Space** | Shoot (hold for power) |
 | **I** | Finesse curl |
 | **L** | Chip / lob |
+| **F** | Hold for close control, tap at a defender to attempt a nutmeg |
+| **Space** | Release in the lime zone for a power drive, or strike a falling ball for a volley |
 | **Q** | Sombrero flick |
 | **E** | Bicycle kick (when the ball is in the air) |
 | **K** | Slide tackle |

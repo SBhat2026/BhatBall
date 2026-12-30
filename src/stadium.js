@@ -3,18 +3,18 @@ import { FIELD, rand } from './config.js';
 
 export const STADIUMS = [
   {
-    id: 'day', name: 'Meadow Day', desc: 'Soft blue sky · warm sun · cream stands',
-    sky: '#bfe0f0', fog: '#c9e4f0', ground: '#b9d9ae',
-    grassA: '#a9d3a0', grassB: '#b8dfae', line: '#fbfaf5',
-    hemiSky: '#dff0fa', hemiGround: '#b9d9ae', hemiInt: 0.75,
+    id: 'day', name: 'Meadow Day', desc: 'Soft blue sky · warm sun · indigo stands',
+    sky: '#81c9fa', fog: '#c9e4f0', ground: '#508363',
+    grassA: '#348759', grassB: '#469862', line: '#fbfaf5',
+    hemiSky: '#dff0fa', hemiGround: '#508363', hemiInt: 0.75,
     sun: { color: '#fff3dd', int: 1.6, pos: [60, 90, 45] },
     stand: '#efe6d8', roof: '#f7f2e9', floodlights: false, clouds: true,
-    crowd: ['#f2cfc4', '#c9dff0', '#f0e6c0', '#d5e8cf', '#e8d5ec', '#f5f0e8'],
+    crowd: ['#f2cfc4', '#ec536d', '#ffbc57', '#30b5b1', '#6248c4', '#f5f0e8'],
   },
   {
     id: 'sunset', name: 'Peach Sunset', desc: 'Pink-orange sky · low golden light',
-    sky: '#f4c3a8', fog: '#f2cdb5', ground: '#c2c99f',
-    grassA: '#a9c896', grassB: '#b9d5a3', line: '#fdf6ec',
+    sky: '#ff987f', fog: '#f2cdb5', ground: '#c2c99f',
+    grassA: '#458358', grassB: '#5b9662', line: '#fdf6ec',
     hemiSky: '#f8d7bd', hemiGround: '#b3ab8e', hemiInt: 0.7,
     sun: { color: '#ffb27a', int: 1.7, pos: [-95, 22, 60] },
     stand: '#e6d0c0', roof: '#f0e0d2', floodlights: false, clouds: true, sunDisc: true,
@@ -22,9 +22,9 @@ export const STADIUMS = [
   },
   {
     id: 'night', name: 'Mint Night', desc: 'Teal night · floodlight towers · cool matte',
-    sky: '#141c2b', fog: '#1a2436', ground: '#3d5548',
-    grassA: '#5f8f74', grassB: '#6a9d80', line: '#e8f2ec',
-    hemiSky: '#5a7590', hemiGround: '#2c4038', hemiInt: 0.5,
+    sky: '#201945', fog: '#1a2436', ground: '#3d5548',
+    grassA: '#358468', grassB: '#449774', line: '#e8f2ec',
+    hemiSky: '#aac3ff', hemiGround: '#2c4038', hemiInt: 0.5,
     sun: { color: '#9fb8d8', int: 0.35, pos: [-40, 80, -60] },
     stand: '#2a3548', roof: '#354258', floodlights: true, clouds: false, stars: true,
     crowd: ['#8fb8c9', '#c9b8d9', '#b8d9c0', '#d9c9a8', '#a8b8e0', '#e0d0c8'],
@@ -40,7 +40,7 @@ export const PITCH_PAD = { x: 7.5, z: 8 };
 
 function pitchTexture(preset) {
   const { halfL, halfW, goalHalf, boxL, boxHalfW, penSpot, sixL, circleR } = FIELD;
-  const PXM = 12; // px per meter
+  const PXM = 22; // px per meter
   const W = (halfL + PITCH_PAD.x) * 2 * PXM, H = (halfW + PITCH_PAD.z) * 2 * PXM;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -57,8 +57,26 @@ function pitchTexture(preset) {
     if (i % 2 === 0) ctx.fillRect(mx(-halfL + i * stripeW), 0, stripeW * PXM, H);
   }
 
+  // Bake the grass grain and broad pools of light once, off the frame loop.
+  const wash = ctx.createRadialGradient(W*.5,H*.46,H*.08,W*.5,H*.46,W*.58);
+  wash.addColorStop(0,'#edff9421');
+  wash.addColorStop(1,'#10144460');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0,0,W,H);
+  for (let i=0; i<80000; i++) {
+    ctx.fillStyle = i%2 ? '#ecff9221' : '#0b20411c';
+    ctx.fillRect(Math.random()*W,Math.random()*H,1+Math.random()*3,1+Math.random()*2);
+  }
+  ctx.fillStyle = '#20204738';
+  for (let j=0;j<9;j++) for (let x=0;x<W;x+=12) {
+    const y = mz(-halfW) - 12 - 13*j;
+    ctx.beginPath();
+    ctx.arc(x,y,0.6+j*0.5,0,Math.PI*2);
+    ctx.arc(x,H-y,0.6+j*0.5,0,Math.PI*2);
+    ctx.fill();
+  }
   ctx.strokeStyle = preset.line;
-  ctx.lineWidth = 0.14 * PXM;
+  ctx.lineWidth = 0.17 * PXM;
   const rect = (x1, z1, x2, z2) => ctx.strokeRect(mx(x1), mz(z1), (x2 - x1) * PXM, (z2 - z1) * PXM);
 
   rect(-halfL, -halfW, halfL, halfW);                    // border
@@ -123,16 +141,16 @@ function buildAdBoards(scene, preset) {
   const cv = document.createElement('canvas');
   cv.width = 512; cv.height = 64;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#f7f3ec';
+  ctx.fillStyle = '#202047';
   ctx.fillRect(0, 0, 512, 64);
-  ctx.fillStyle = '#9db8e8';
+  ctx.fillStyle = '#eaff71';
   ctx.font = '900 40px -apple-system, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('P A S T E L   P I T C H  ⚽', 256, 34);
+  ctx.fillText('///   STUDS UP   ///', 256, 34);
   const adTex = new THREE.CanvasTexture(cv);
   adTex.colorSpace = THREE.SRGBColorSpace;
 
-  const plains = ['#e8d5ec', '#d5e8cf', '#f0e6c0', '#c9dff0'];
+  const plains = ['#6248c4', '#30b5b1', '#ffbc57', '#ec536d'];
   const mk = (w, x, z, rotY, i) => {
     const m = new THREE.Mesh(
       new THREE.BoxGeometry(w, 0.9, 0.12),
@@ -188,7 +206,7 @@ function buildBenches(scene, preset) {
     scene.add(dug);
     for (let i = 0; i < 5; i++) {
       const sub = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.5, 6), matte(sx < 0 ? '#c9dff0' : '#f2cfc4'));
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.5, 6), matte(sx < 0 ? '#ec536d' : '#f2cfc4'));
       body.position.y = 0.55;
       const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), matte('#e5b58f'));
       head.position.y = 0.95;
@@ -201,7 +219,7 @@ function buildBenches(scene, preset) {
 
 function buildStands(scene, preset) {
   const { halfL, halfW } = FIELD;
-  const standMat = matte(preset.stand);
+  const standMat = matte(preset.floodlights ? '#201e45' : '#323362');
   const roofMat = matte(preset.roof);
   const seats = [];
 
@@ -226,12 +244,12 @@ function buildStands(scene, preset) {
         if (side.cz) tierBox(0, s * dist, side.len, 4.2, y, 0);
         else tierBox(s * dist, 0, 4.2, side.len, y, 0);
         // seat rows on top of each tier
-        for (let row = 0; row < 2; row++) {
-          const rd = dist - 1 + row * 1.6;
-          const n = Math.floor(side.len / 1.15);
+        for (let row = 0; row < 4; row++) {
+          const rd = dist - 1.6 + row * 0.97;
+          const n = Math.floor(side.len / 0.89);
           for (let i = 0; i < n; i++) {
-            const along = -side.len / 2 + 1 + i * 1.15 + rand(-0.15, 0.15);
-            const sy = y + 1.55 + rand(-0.05, 0.1);
+            const along = -side.len / 2 + 1 + i * 0.89 + rand(-0.15, 0.15);
+            const sy = y + 1.45 + row * 0.42 + rand(-0.08, 0.16);
             if (side.cz) seats.push([along, sy, s * rd]);
             else seats.push([s * rd, sy, along]);
           }
@@ -252,7 +270,7 @@ function buildStands(scene, preset) {
   }
 
   // crowd: instanced pastel spheres
-  const geo = new THREE.IcosahedronGeometry(0.34, 0);
+  const geo = new THREE.IcosahedronGeometry(0.36, 0).scale(1,1.45,1);
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true });
   const inst = new THREE.InstancedMesh(geo, mat, seats.length);
   const m4 = new THREE.Matrix4();
@@ -395,7 +413,7 @@ function buildStars(scene) {
 
 export function buildStadium(scene, preset) {
   scene.background = new THREE.Color(preset.sky);
-  scene.fog = new THREE.Fog(preset.fog, 120, 340);
+  scene.fog = new THREE.Fog(preset.fog, 72, 214);
 
   const hemi = new THREE.HemisphereLight(preset.hemiSky, preset.hemiGround, preset.hemiInt);
   scene.add(hemi);
@@ -403,11 +421,16 @@ export function buildStadium(scene, preset) {
   const sun = new THREE.DirectionalLight(preset.sun.color, preset.sun.int);
   sun.position.set(...preset.sun.pos);
   sun.castShadow = true;
+  sun.shadow.normalBias = 0.025;
+  sun.shadow.bias = -0.00016;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
   sc.left = -70; sc.right = 70; sc.top = 55; sc.bottom = -55;
   sc.near = 10; sc.far = 300;
   scene.add(sun);
+  const rim = new THREE.DirectionalLight(preset.sunDisc ? '#ff8182' : '#a2dfff', preset.floodlights ? 0.95 : 0.62);
+  rim.position.set(-32,22,-60);
+  scene.add(rim);
 
   // pitch
   const pitch = new THREE.Mesh(
@@ -520,7 +543,7 @@ export class BallTrail {
     this.n = 24;
     this.positions = new Float32Array(this.n * 3);
     const colors = new Float32Array(this.n * 3);
-    const head = new THREE.Color('#f7b8d0');
+    const head = new THREE.Color('#fff260');
     const tail = new THREE.Color('#20242e');
     const c = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
@@ -539,7 +562,7 @@ export class BallTrail {
   }
 
   update(ball, dt) {
-    const active = ball.isShot && ball.spin.lengthSq() > 12 && !ball.owner && !ball.heldBy;
+    const active = ball.isShot && (ball.spin.lengthSq() > 12 || ball.speed() > 26) && !ball.owner && !ball.heldBy;
     const mat = this.line.material;
     if (active) {
       // shift history back, write head
@@ -576,7 +599,7 @@ export class Confetti {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     const colors = new Float32Array(this.n * 3);
-    const palette = ['#f2cfc4', '#c9dff0', '#f0e6c0', '#d5e8cf', '#e8d5ec', '#f7b8c4'];
+    const palette = ['#f2cfc4', '#ec536d', '#ffbc57', '#30b5b1', '#6248c4', '#f7b8c4'];
     const c = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
       c.set(palette[(Math.random() * palette.length) | 0]);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Pastel Pitch ⚽</title>
+<title>Studs Up • Football</title>
 <style>
   :root {
     --ink: #4a4f5c;
@@ -210,6 +210,37 @@
     padding: 5px 10px; border-radius: 8px; max-width: 300px;
     transition: opacity .8s; opacity: 1;
   }
+  :root { --ink:#191a3a; --accent:#5145df; }
+  .overlay {
+    background: radial-gradient(circle,#393967 1px,transparent 1.6px) 0 0/8px 8px,
+      linear-gradient(116deg,#191939 18%,#4031a2 18% 22%,#ff636b 22% 23%,#272358 23% 80%,#5345c7 80%);
+  }
+  .card { border:3px solid var(--ink); border-radius:16px; box-shadow:6px 7px 0 #101329; }
+  #menu .card { padding:22px 26px 0; background:#fffcf4; max-width:944px; }
+  #menu h1 { color:#25204e; font:italic 1000 46px/1 'Arial Black',system-ui,sans-serif; letter-spacing:-3px; }
+  #menu h1 em { display:inline-block; color:#eeff6a; background:#29205b; padding:0 13px 4px 6px; transform:skew(-10deg) rotate(-3deg); box-shadow:4px 3px #ff626d; }
+  #menu h1+.sub { margin:6px 0 12px; }
+  h2, .sub, .miniCard span {color:#535674}
+  h2 {margin:12px 0 6px; font-weight:850; font-size:12px}
+  .chip, .miniCard {border-radius:9px; background:white; border-color:#e0e1ee}
+  .chip {padding:5px 10px;}
+  .chip.sel,.miniCard.sel {background:#e8e5ff; color:#23156d}
+  #menu .btnRow { position:sticky; bottom:0; z-index:1; padding:12px 0 16px; background:#fffcf4; margin-top:10px; border-top:2px solid #25204e; gap:6px; }
+  button { background:#5242cf; box-shadow:0 3px #211d46; border-radius:9px; padding:12px 16px; }
+  #btnStart,#btnHost.ready { background:#dcf852; color:#151338; border:2px solid #151338; box-shadow:2px 3px #151338; font-weight:900; }
+  button.ghost { background:#eeedf7 }
+  #scoreboard { color:white; background:#171837ed; border-radius:8px; padding:6px 14px; font-size:17px; gap:10px; box-shadow:3px 4px 0 #ff546d; }
+  #score { background:#e1fb5b; color:#141635; padding:4px 12px; transform:skew(-7deg); }
+  #clock {color:#c9cbff;}
+  #banner {color:#fbff9f; font-style:italic; -webkit-text-fill-color:currentColor; background:none; text-shadow:3px 3px #191536,5px 5px #ff546d; font-size:clamp(22px,3vw,42px); }
+  #powerwrap {bottom:104px; background:#171837c9; border:1px solid #191536; height:16px}
+  #powerwrap.shooting:after {content:''; position:absolute; left:74%; width:16%; top:0; bottom:0; background:#dcff5388; border-inline:2px solid #daff4c;}
+  #powerbar {background:#ff7059}
+  #netPill {top:16px; bottom:auto; background:#191536de;}
+  #hint,#playerChip { background:#191536ce!important }
+  #ticker { background:#171837ef; border-radius:6px; border-left:4px solid #e4ff64; max-width:min(580px,54vw); }
+  #ticker b { color:#e4ff64 }
+  @media(max-width:950px){#minimap{width:145px;height:auto}#ticker{bottom:135px}#hint{font-size:10px}#netPill{top:75px}}
 </style>
 </head>
 <body>
@@ -239,7 +270,7 @@
     <div id="stamwrap" class="hidden"><div id="stambar"></div></div>
     <canvas id="minimap" width="220" height="150"></canvas>
     <div id="netPill" class="hidden"></div>
-  <div id="hint">WASD move · Shift sprint · mouse aims · Space shoot · J pass · L lob · I finesse · B header · Tab switch · H = all controls</div>
+  <div id="hint">WASD move · F touch · J pass · Space shoot · H controls</div>
     <div id="playerChip" style="position:absolute;bottom:64px;left:22px;font-size:13px;font-weight:800;color:#fff;background:#4a4f5caa;backdrop-filter:blur(4px);padding:6px 12px;border-radius:10px;"></div>
     <div id="helpPanel" class="hidden">
       <h3>Controls</h3>
@@ -248,6 +279,8 @@
       <div><kbd>🖱 Left</kbd> hold &amp; release = shoot at cursor &nbsp; <kbd>🖱 Right</kbd> tap = pass · hold = through · long hold = lofted through</div>
       <div>Move the mouse to aim — the green ring marks who receives your pass</div>
       <div><kbd>I</kbd> finesse curl &nbsp; <kbd>L</kbd> chip / lob (hold = longer)</div>
+      <div><kbd>F</kbd> hold for close control · tap facing a defender to try a nutmeg</div>
+      <div><kbd>Space</kbd> release in the lime zone for a power drive · strike a falling ball for a volley</div>
       <div><kbd>Q</kbd> rainbow flick &nbsp; <kbd>E</kbd> bicycle kick (ball in air)</div>
       <div><kbd>B</kbd> header — leap and nod an airborne ball (aim with the mouse): bury crosses, settle lobs, clear danger</div>
       <div><kbd>K</kbd> slide tackle &nbsp; <kbd>Tab</kbd> switch player</div>
@@ -260,8 +293,8 @@
 
   <div id="menu" class="overlay">
     <div class="card">
-      <h1>PASTEL PITCH <span class="ball">⚽</span></h1>
-      <div class="sub">A calm, chill 11v11 — with very real ball physics.</div>
+      <h1>STUDS <em>UP</em></h1>
+      <div class="sub">Pick your XI. Own the pitch.</div>
 
       <h2>Your team</h2>
       <div class="grid" id="gridA"></div>

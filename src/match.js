@@ -1,3 +1,4 @@
+import { gateAhead, strikeType } from './skills.js';
 import * as THREE from 'three';
 import { FIELD, BALL, PLAYER, DIFFICULTY, MATE_DIFF, clamp, damp, rand } from './config.js';
 import { playerLook } from './teams.js';
@@ -81,7 +82,7 @@ export class Match {
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 28),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: '#f2ff48', toneMapped: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide }),
     );
     ring.rotation.x = -Math.PI / 2;
     this.marker = ring;
@@ -203,7 +204,7 @@ export class Match {
     this.hooks.evt?.('kickoff', { first: this.elapsed === 0 && this.scoreA + this.scoreB === 0 });
   }
 
-  kickBall(p, vx, vy, vz, spin, isDribble = false, isShot = false) {
+  kickBall(p, vx, vy, vz, spin, isDribble = false, isShot = false, kind = 'shot') {
     _v.set(vx, vy, vz);
     this.ball.kick(p, _v, spin, isShot);
     if (isDribble) p.kickCd = 0;
@@ -223,7 +224,7 @@ export class Match {
         const along = (o.pos.x - p.pos.x) * p.team.dir;
         if (along > 0.5 && along < dGoal && Math.abs(o.pos.z - p.pos.z * (1 - along / dGoal)) < 1.6) blockers++;
       }
-      this.hooks.evt('shot', { p, dist: dGoal, z: p.pos.z, blockers });
+      this.hooks.evt('shot', { p, kind, dist: dGoal, z: p.pos.z, blockers });
     }
     // strike animation — lofted balls scoop, everything else swings through,
     // unless a specialty move (bicycle/finesse/sombrero) already owns the body
@@ -819,7 +820,7 @@ export class Match {
           const goalX = p.team.dir * FIELD.halfL;
           const tz = (Math.random() < 0.5 ? -1 : 1) * rand(0.35, 0.72) * FIELD.goalHalf;
           const ang = Math.atan2(tz - p.pos.z, goalX - p.pos.x) + rand(-0.09, 0.09);
-          this.kickBall(p, Math.cos(ang) * 23, 2.0, Math.sin(ang) * 23, null, false, true);
+          this.kickBall(p, Math.cos(ang) * 23, 2.0, Math.sin(ang) * 23, null, false, true, 'bicycle');
           this.hooks.onBicycle?.(p);
         }
       }
@@ -828,6 +829,7 @@ export class Match {
     for (const team of [this.teamA, this.teamB]) {
       for (const p of team.players) {
         if (p.kickCd > 0) p.kickCd -= dt;
+        if (p.skillCd > 0) p.skillCd -= dt;
         if (p.touchCd > 0) p.touchCd -= dt;
       }
     }
@@ -894,13 +896,14 @@ export class Match {
         const m = input.moveDir();
         const ST = PLAYER.stamina;
         if (p.staLock && p.sta >= ST.relock) p.staLock = false;
-        const sprinting = input.sprinting() && (m.x || m.z) && !p.staLock && p.sta > 0;
+        p.closeBall = owner === p && !!input.closeControl?.();
+        const sprinting = !p.closeBall && input.sprinting() && (m.x || m.z) && !p.staLock && p.sta > 0;
         p.sprinting = sprinting; // ball.js: sprint carries push the ball further ahead
         p.sta = clamp(p.sta + (ST.regen - (sprinting ? ST.burn : 0)) * dt, 0, 1);
         if (sprinting && p.sta <= 0) p.staLock = true;
-        const sp = sprinting ? PLAYER.sprint : PLAYER.speed;
+        const sp = p.closeBall ? 4.7 : sprinting ? PLAYER.sprint : PLAYER.speed;
         _v.set(m.x * sp, 0, m.z * sp);
-        p.vel.lerp(_v, damp(9, dt));
+        p.vel.lerp(_v, damp(p.closeBall ? 19 : 9, dt));
       } else {
         _v.set(p.target.x - p.pos.x, 0, p.target.z - p.pos.z);
         const d = _v.length();
@@ -1104,7 +1107,7 @@ export class Match {
         if (distXZ(o.pos, owner.pos) > (o.isHuman ? 1.3 : 1.15)) continue;
         const boost = 1 + (o.team.adapt?.tackleBoost ?? 0) * 0.5;
         const aggro = o.isHuman ? 1.25 : o.team.aggro * boost;
-        const shield = owner.isHuman ? 0.75 : 1 / starMul(owner, 'dribble');
+        const shield = owner.closeBall ? 0.43 : owner.isHuman ? 0.75 : 1 / starMul(owner, 'dribble');
         if (Math.random() < aggro * 0.55 * shield * loose * dt) {
           owner.stunT = 0.3;
           if (Math.random() < (o.isHuman ? 0.65 : 0.45)) {
@@ -1218,14 +1221,36 @@ export class Match {
           break;
         }
 
+        case 'nutmeg': {
+          if (ball.owner !== h || h.sta < 0.12 || h.skillCd > 0 || h.kickCd > 0 || h.stunT > 0) break;
+          const gate = gateAhead(h, this.opponentsOf(h.team));
+          h.skillCd = 1.3;
+          h.sta -= 0.12;
+          const speed = gate ? 8 : 6;
+          this.kickBall(h, h.heading.x * speed, 0.25, h.heading.z * speed, null, true);
+          h.kickCd = 0.21;
+          if (gate) {
+            gate.stunT = 0.38;
+            h.vel.copy(h.heading).multiplyScalar(9);
+            this.hooks.evt?.('skill', { p:h, kind:'nutmeg', opponent:gate });
+          }
+          break;
+        }
+
         case 'shoot': {
           if (h.kickCd > 0 || dBall > 1.9) break;
           const p = e.power;
           const dG = Math.hypot(goalX - h.pos.x, h.pos.z);
           const zCap = FIELD.goalHalf - 0.55;
           const aimZ = this._aimZAtGoal(h, e.aim, zCap);
-          if (ball.pos.y > 0.75 && ball.pos.y < 2.3) {
-            this._shot(h, 18 + 10 * p, 0.05, 0.09, aimZ);
+          const kind = strikeType(ball.pos.y, p, h.sta);
+          if (kind === 'volley' && ball.pos.y < 2.3) {
+            h.rig.volleyT = 0.44;
+            const falling = ball.vel.y < 0;
+            this._shot(h, (falling ? 25 : 18) + 9 * p, 0.034, falling ? 0.035 : 0.09, aimZ, null, kind);
+          } else if (kind === 'drive' && dBall <= PLAYER.kickRange) {
+            h.sta -= 0.15;
+            this._shot(h, 35, 0.09, 0.028, aimZ ?? input.moveDir().z * 3, null, kind);
           } else if (ball.pos.y <= 0.75 && dBall <= PLAYER.kickRange) {
             const sp = 15 + 15 * p;
             const lift = sp * (0.05 + 0.11 * p);
@@ -1241,7 +1266,7 @@ export class Match {
           const side = Math.sign(h.pos.z || 1);
           const aimZ = this._aimZAtGoal(h, e.aim, FIELD.goalHalf - 0.55) ?? -side * FIELD.goalHalf * 0.7;
           const spin = new THREE.Vector3(0, 5 * side * h.team.dir, 0);
-          this._shot(h, 18.5 + 4 * e.power, 0.11, 0.015, aimZ, spin);
+          this._shot(h, 18.5 + 4 * e.power, 0.11, 0.015, aimZ, spin, 'curl');
           h.rig.finesseT = 0.55;
           scout?.note('shot');
           if (Math.hypot(goalX - h.pos.x, h.pos.z) > FIELD.halfL * 0.42) scout?.note('longShot');
@@ -1278,13 +1303,13 @@ export class Match {
     }
   }
 
-  _shot(p, speed, liftFrac, noise, aimZ, spin = null) {
+  _shot(p, speed, liftFrac, noise, aimZ, spin = null, kind = 'shot') {
     const goalX = p.team.dir * FIELD.halfL;
     const zCap = FIELD.goalHalf - 0.55;
     const tz = aimZ === null ? rand(-zCap * 0.5, zCap * 0.5) : clamp(aimZ, -zCap, zCap);
     let ang = Math.atan2(tz - p.pos.z, goalX - p.pos.x);
     ang += rand(-noise, noise) + Math.hypot(p.vel.x, p.vel.z) * 0.004 * rand(-1, 1);
-    this.kickBall(p, Math.cos(ang) * speed, speed * liftFrac, Math.sin(ang) * speed, spin, false, true);
+    this.kickBall(p, Math.cos(ang) * speed, speed * liftFrac, Math.sin(ang) * speed, spin, false, true, kind);
   }
 
   _deflections() {

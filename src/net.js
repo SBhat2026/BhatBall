@@ -50,13 +50,14 @@ export class Net {
 export class RemoteInput {
   constructor() {
     this.axis = { x: 0, z: 0 };
-    this.sprint = false;
+    this.sprint = this.closeBall = false;
     this.queue = [];
     this.charging = null;
     this.aim = null; // client's mouse aim on the pitch plane
   }
   reset() { Object.assign(this, new RemoteInput()); }
   moveDir() { return this.axis; }
+  closeControl() { return !!this.closeBall; }
   sprinting() { return this.sprint; }
   chargePower() { return 0; }
   aimPoint() { return this.aim; }
@@ -71,6 +72,7 @@ export class RemoteInput {
       const len = Math.max(1, Math.hypot(d.a.x,d.a.z));
       this.axis = { x:d.a.x / len, z:d.a.z / len };
     }
+    if (d.c !== undefined) this.closeBall = !!d.c;
     if (d.s !== undefined) this.sprint = !!d.s;
     if (d.m !== undefined) this.aim = point(d.m) ? d.m : null;
     if (Array.isArray(d.e)) for (const e of d.e.slice(0,8)) {
@@ -95,7 +97,7 @@ export function rigFx(rig) {
     | (rig.throwT > 0 ? 16 : 0) | (rig.kickT > 0 ? 32 : 0)
     | (rig.chipT > 0 ? 64 : 0) | (rig.holdBall ? 128 : 0)
     | (rig.diveT > 0 ? 256 : 0) | (rig.diveDir > 0 ? 512 : 0)
-    | (rig.headT > 0 ? 1024 : 0) | (rig.carrying ? 2048 : 0);
+    | (rig.headT > 0 ? 1024 : 0) | (rig.carrying ? 2048 : 0) | (rig.volleyT > 0 ? 4096 : 0);
 }
 
 export function encodeSnapshot(match) {

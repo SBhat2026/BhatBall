@@ -39,7 +39,7 @@ export const PLAYER = {
   speed: 7.0, sprint: 9.3,
   kickRange: 1.55, controlRange: 1.35,
   height: 1.8,
-  vis: 0.88, // visual rig scale only — physics/ranges stay in true meters
+  vis: 0.96, // visual rig scale only — physics/ranges stay in true meters
   // Stamina tank (0..1). Regen ticks even mid-sprint, so the NET drain while
   // holding sprint empties a full tank in ~5s and an empty tank refills in ~8s.
   // An emptied tank locks sprint until it climbs back past `relock` so the bar
