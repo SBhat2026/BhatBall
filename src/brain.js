@@ -737,7 +737,7 @@ function execShoot(match, p, dGoal, goalX, K) {
     const side = Math.sign(p.pos.z || 1);
     const spd = 18.5 + rand(0, 3);
     match.kickBall(p, Math.cos(ang) * spd, spd * 0.11, Math.sin(ang) * spd,
-      new THREE.Vector3(0, 5 * side * p.team.dir, 0), false, true);
+      new THREE.Vector3(0, 5 * side * p.team.dir, 0), false, true, 'curl');
     p.rig.finesseT = 0.55;
   } else {
     const spd = clamp(16 + (28 * K - dGoal) * 0.5 + rand(0, 4), 15, 27) + starAdd(p, 'power');

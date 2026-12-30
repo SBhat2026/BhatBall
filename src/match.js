@@ -201,7 +201,7 @@ export class Match {
     this.setPiece = null;
     this.pendingStrike = null;
     this.hooks.sfx?.('whistle', 1);
-    this.hooks.evt?.('kickoff', { first: this.elapsed === 0 && this.scoreA + this.scoreB === 0 });
+    this.hooks.evt?.('kickoff', { team:kickingTeam, first: this.elapsed === 0 && this.scoreA + this.scoreB === 0 });
   }
 
   kickBall(p, vx, vy, vz, spin, isDribble = false, isShot = false, kind = 'shot') {
@@ -377,7 +377,7 @@ export class Match {
     const label = { corner: 'CORNER', goalkick: 'GOAL KICK', freekick: 'FREE KICK', penalty: 'PENALTY!', throwin: 'THROW-IN' }[kind];
     this.hooks.banner(label, kind === 'penalty' ? 2000 : 1100);
     this.hooks.sfx?.('whistle', 1);
-    this.hooks.evt?.('setpiece', { kind, team, att: inRange });
+    this.hooks.evt?.('setpiece', { kind, team, p:taker, att: inRange });
   }
 
   _setPieceUpdate(dt, inputs, events) {
@@ -784,8 +784,9 @@ export class Match {
     }
     // woodwork tap for the booth (flag set by the ball's goal-frame collision)
     if (this.ball.frameHit) {
+      const frame = this.ball.frameHit;
       this.ball.frameHit = false;
-      if (this.ball.isShot) this.hooks.evt?.('woodwork', { p: this.ball.lastTouch });
+      if (this.ball.isShot) this.hooks.evt?.('woodwork', { kind:frame, p: this.ball.lastTouch });
     }
     if (this.lock.t > 0) this.lock.t -= dt;
     this.transT += dt;
@@ -1069,6 +1070,8 @@ export class Match {
           ball.kick(best, _v, null);
           best.kickCd = 0.35;
         } else {
+          const from = ball.lastTouch;
+          const cut = !!ball.intendedReceiver && from?.team !== best.team;
           const passed = ball.intendedReceiver === best && ball.lastTouch?.team === best.team;
           ball.owner = owner = best;
           owner.ownerT = 0;
@@ -1076,7 +1079,7 @@ export class Match {
           ball.lastTouch = best;
           ball.intendedReceiver = null;
           ball.isShot = false;
-          this.hooks.evt?.('own', { p: best, passed });
+          this.hooks.evt?.('own', { p:best, passed, cut, from });
           // transition tracking
           if (this.transTeam !== best.team) { this.transTeam = best.team; this.transT = 0; }
         }
@@ -1111,6 +1114,7 @@ export class Match {
         if (Math.random() < aggro * 0.55 * shield * loose * dt) {
           owner.stunT = 0.3;
           if (Math.random() < (o.isHuman ? 0.65 : 0.45)) {
+            this.hooks.evt?.('tackle', { p:o, opponent:owner });
             ball.owner = o;
             o.ownerT = 0;
             ball.lastTouch = o;
@@ -1372,7 +1376,7 @@ export class Match {
     const dx = tx - p.pos.x, dz = tz - p.pos.z;
     const dl = Math.hypot(dx, dz) || 1;
     p.rig.headT = 0.42;
-    this.kickBall(p, (dx / dl) * spd, vy, (dz / dl) * spd, null, false, onGoal);
+    this.kickBall(p, (dx / dl) * spd, vy, (dz / dl) * spd, null, false, onGoal, 'header');
     p.kickCd = 0.5;
     p.touchCd = 0.2;
     return onGoal;
@@ -1457,7 +1461,7 @@ export class Match {
         const attTeam = this.otherTeam(defTeam);
         const zSign = Math.sign(ball.pos.z || 1);
         if (ball.isShot && Math.abs(ball.pos.z) < goalHalf + 2.4 && ball.pos.y < goalHeight + 1.6) {
-          this.hooks.evt?.('nearMiss', { p: ball.lastTouch, dz: Math.abs(ball.pos.z) - goalHalf });
+          this.hooks.evt?.('nearMiss', { high:ball.pos.y >= goalHeight, p: ball.lastTouch, dz: Math.abs(ball.pos.z) - goalHalf });
         }
         if (ball.lastTouch && ball.lastTouch.team === attTeam) {
           this.enterSetPiece('goalkick', defTeam, sideSign * (halfL - FIELD.sixL), zSign * goalHalf * 2);

@@ -173,6 +173,8 @@
     padding: 5px 10px; border-radius: 12px;
     box-shadow: 0 4px 14px #4a4f5c22; opacity: 0.9; transition: opacity .15s;
   }
+  #audioBtn {right:132px}
+  #audioPanel select {max-width:175px;}
   #audioBtn:hover { opacity: 1; }
   #audioPanel {
     position: fixed; top: 44px; right: 34px; z-index: 42;
@@ -248,11 +250,16 @@
   <div id="micBtn" title="Commentary: cycle OFF → BBC → Hype → Dry">🎙<span id="micMode">OFF</span></div>
   <div id="audioBtn" title="Audio settings">🔊</div>
   <div id="audioPanel" class="hidden">
+    <label><input type="checkbox" id="captions" checked /> Live subtitles</label>
+    <label>Calls <select id="frequency"><option value="normal">Balanced</option><option value="busy">Frequent</option><option value="highlights">Highlights</option></select></label>
+    <label>Analyst <select id="analyst"><option value="live">Events only</option><option value="ollama">Ollama · gemma3:1b</option><option value="webgpu">Qwen · GPU download</option></select></label>
+    <small id="modelStatus" role="status"></small>
+    <label>Voice source <select id="delivery"><option value="system">Device</option><option value="neural">Local neural · download</option><option value="cloud">ElevenLabs · online</option></select></label>
     <label><input type="checkbox" id="tglVoice" checked /> Commentary voice</label>
     <label><input type="checkbox" id="tglSfx" checked /> Ball &amp; match sounds</label>
     <label><input type="checkbox" id="tglCrowd" checked /> Crowd noise</label>
   </div>
-  <div id="ticker" class="hidden"></div>
+  <div id="ticker" class="hidden" role="status"></div>
   <div id="devIcon" title="">⚙︎</div>
   <div id="devToasts"></div>
   <div id="hud" class="hidden">

@@ -89,6 +89,24 @@ For a separate deployment, update the allowed origins in tools/rooms/worker.js,
 use `npm run rooms:deploy`, then set BHATBALL_ROOMS in index.html to the wss
 endpoint. No paid features are required. Free account quotas apply.
 
+## Commentary
+
+Live subtitles start on. The microphone cycles broadcast, hype, dry and off.
+Use the speaker panel for caption frequency, voice and optional analysis.
+The game sends verified events to spectators and players. The analyst uses
+the last five calls to select a relevant factual follow-up. Late replies are
+discarded, and match play never waits for inference.
+
+- **Ollama** uses the installed gemma3:1b model on 127.0.0.1:11434. Run the game
+  on localhost. If the browser or server blocks access, event captions continue.
+- **Qwen** runs in a WebGPU worker after a model download. Use the hosted or
+  locally served version for model workers.
+- **Device** uses system speech. **Local neural** downloads Kokoro or Piper.
+  Only selecting the online ElevenLabs option sends lines to the voice proxy.
+
+Run `node tools/booth-smoke.mjs http://127.0.0.1:3080/` with Ollama and
+gemma3:1b available to verify the local model against a simulated volley.
+
 ## License
 
 MIT

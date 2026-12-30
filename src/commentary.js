@@ -1,17 +1,6 @@
-// Commentary booth. The template engine IS the product: a large slot-filled
-// line bank per persona, driven by match-loop event taps, with an xG-style
-// chance read and a rolling match summary so lines sound aware. Speech is
-// browser speechSynthesis + a bottom ticker (the ticker always works); the
-// crowd bus ducks while the commentator talks. Everything degrades:
-// model → templates → ticker captions, never an error. The pure helpers up
-// top are DOM-free so tools can unit-test them in node.
+import { PlayByPlay, eventFacts, chooseAnalysis } from './play-by-play.js';
 
-const RECENT_MAX = 12;
-
-// 3b: the one allowed dependency — an in-browser model runtime, dynamically
-// imported inside a worker only after the user engages a commentary mode and
-// a WebGPU probe passes. 0.5B instruct: color is ambient filler; smaller ≈
-// a third of the download and per-line latency of the 1.5B.
+// Match facts are synchronous. Local analysis and voice generation are optional.
 const LLM_CDN = 'https://esm.run/@mlc-ai/web-llm';
 const LLM_MODEL = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
 
@@ -129,293 +118,6 @@ export const PERSONAS = {
   },
 };
 
-// --- template bank ---------------------------------------------------------------
-// {player} {team} {opp} {score} {min} {dist} {chain} {keeper} get slot-filled.
-// Suffix _w = worldie (low-xG/long-range), _t = tap-in (high-xG).
-const BANK = {
-  bbc: {
-    kickoff: [
-      'And we are under way — {team} against {opp}.',
-      'The referee gets us started. {team} in possession first.',
-      'Off we go, then. Lovely conditions for it.',
-    ],
-    goal: [
-      'GOAL! {player} finishes it off, and it\'s {score}.',
-      'It\'s in! {player} with the decisive touch. {score}.',
-      'GOAL for {team}! {player} applies the finish.',
-      'That\'s a goal — {player} keeps his composure. {score}.',
-    ],
-    goal_w: [
-      'OH, THAT IS MAGNIFICENT! {player} from {dist} metres!',
-      'GOAL OF THE SEASON CONTENDER! {player}, simply glorious!',
-      'From nowhere! {player} has produced something special. {score}.',
-    ],
-    goal_t: [
-      'And that is the simplest finish {player} will ever have. {score}.',
-      'Gift-wrapped for {player}. He couldn\'t miss. {score}.',
-    ],
-    og: [
-      'Oh dear — it\'s an own goal. Cruel on {player}.',
-      'And that\'s gone in off {player}. These things happen.',
-    ],
-    save: [
-      'Fine save! {keeper} equal to it.',
-      '{keeper} gets down well. Good stop.',
-      'Kept out! {keeper} was alert to the danger.',
-    ],
-    save_big: [
-      'REMARKABLE save from {keeper}! How has he kept that out?',
-      'That is a world-class stop from {keeper}!',
-    ],
-    nearMiss: [
-      'Inches away! {player} so nearly had it.',
-      'Just wide! {player} will wonder how that stayed out.',
-      'Oh, so close from {player}. The keeper was beaten.',
-    ],
-    woodwork: [
-      'OFF THE WOODWORK! {player} denied by the frame of the goal!',
-      'The post comes to the rescue! {player} left holding his head.',
-    ],
-    foul: [
-      'And the whistle goes — free kick against {player}.',
-      'That\'s a foul. The referee has a word.',
-    ],
-    penalty: [
-      'PENALTY! The referee points to the spot!',
-      'It\'s a penalty to {team}! Huge moment.',
-    ],
-    corner: ['Corner to {team}. Bodies forward.', 'Behind for a corner — chance to load the box.'],
-    freekick: ['Free kick in a promising spot for {team}.', 'Dangerous territory, this free kick.'],
-    half: ['That\'s half-time. Time for a breather and a rethink.', 'The whistle goes for the interval. {score}.'],
-    full: ['And there\'s the full-time whistle. It finishes {score}.', 'That\'s that — all over. {score} the final score.'],
-    golden: ['Golden goal! Next score wins it — extraordinary tension.'],
-    chain: [
-      'Lovely stuff from {team} — {chain} passes and counting.',
-      '{team} knitting it together nicely here.',
-      'Patient, purposeful passing from {team}.',
-    ],
-    dominance: [
-      '{team} are bossing this spell.',
-      'It\'s all {team} at the moment; {opp} can\'t get out.',
-    ],
-    dribble: ['{player} is enjoying himself — past one, past two...', '{player} on a wander. He\'s tricky, this one.'],
-    intent_commit: ['{team} have thrown caution to the wind now.', 'Everyone forward for {team} — they\'ve committed.'],
-    intent_bunker: ['{team} are shutting up shop, everybody behind the ball.', '{team} quite happy to sit deep and see this out.'],
-    intent_counterpress: ['{team} hunting the ball back immediately — a proper counter-press.'],
-    levelLate: ['All square late on. Somebody blink.', 'Still level — this one\'s going to the wire.'],
-    blowout: ['This has become very comfortable indeed for {team}.', 'One-way traffic. {opp} just want the whistle.'],
-    cagey: ['A cagey affair so far — chances at a premium.', 'Both sides feeling each other out here.'],
-    filler: [
-      'Wonderful atmosphere around the ground.',
-      'The pitch looks immaculate today.',
-      'You can hear the away support from here.',
-    ],
-    aside_goal: [
-      'Look at the movement again — that\'s well worked, Peter.',
-      'The defending will disappoint the coach, but you have to credit the finish.',
-      'That\'s been coming, in truth. They\'ve carried the greater threat.',
-    ],
-    aside_save: [
-      'Textbook positioning — he made that look easier than it was.',
-      'Big keepers make big saves at big moments. Simple as that.',
-    ],
-    aside_miss: [
-      'He\'ll want that one back. You must hit the target from there.',
-      'Good chance, that. The coach will note it down.',
-    ],
-    crowd: [
-      'Just listen to this crowd. The noise is tremendous.',
-      'The supporters are in fine voice tonight.',
-      'Hear that? Both ends going at it. Marvellous stuff.',
-    ],
-    reply: [
-      'Quite right, Gary.',
-      'Couldn\'t have put it better myself.',
-      'No arguments from me.',
-    ],
-  },
-  hype: {
-    kickoff: [
-      '¡ARRANCAMOS! {team} contra {opp} — vamos, vamos, VAMOS!',
-      'Here we GO amigos! {team} y {opp}! Fútbol time!',
-    ],
-    goal: [
-      '¡GOOOOOOL! ¡GOL GOL GOL! {player}! {score}!',
-      '¡GOLAZO de {player}! The net is DANCING! {score}!',
-      '¡SÍÍÍÍ! {player} does it for {team}! {score}!',
-    ],
-    goal_w: [
-      '¡¡GOOOOOOOOOL!! ¡QUÉ BARBARIDAD! {player} from {dist} metres, INCREÍBLE!',
-      '¡MAMMA MÍA! {player}! That is IMPOSSIBLE! ¡GOLAZO ETERNO!',
-    ],
-    goal_t: [
-      '¡GOL! Easy easy easy for {player} — un regalo! {score}!',
-    ],
-    og: ['¡Ay no no NO! Own goal! Pobre {player}!', '¡En su propia puerta! Disaster for {player}!'],
-    save: ['¡QUÉ ATAJADA! {keeper} says NO!', '¡{keeper}! Las manos de oro!'],
-    save_big: ['¡¡ATAJADÓN!! {keeper} is a WALL, un MURO!', '¡NO PUEDE SER! {keeper} steals a certain goal!'],
-    nearMiss: ['¡UYYYY! Casi casi CASI, {player}!', '¡Por un pelito! {player} almost breaks the net!'],
-    woodwork: ['¡EL PALO! The post says no bueno, {player}!', '¡MADERA! So cruel, {player}!'],
-    foul: ['¡Falta! The ref is not happy with {player}.', '¡Uy, qué patada! Free kick.'],
-    penalty: ['¡PENAL! ¡PENAL PENAL PENAL! This is ENORME!', '¡El punto penal, señores! Drama total!'],
-    corner: ['Córner for {team} — everybody to the pot, al área!'],
-    freekick: ['Tiro libre peligroso for {team}! Cuidado!'],
-    half: ['Medio tiempo! Take a breath amigos — {score}!'],
-    full: ['¡Se acabó! FINAL! {score}! Qué partido, señores!'],
-    golden: ['¡GOL DE ORO! Next goal WINS! Ay, my heart!'],
-    chain: ['Tiki-taka from {team}! {chain} passes, qué bonito!', '{team} painting little pictures out there!'],
-    dominance: ['¡Puro {team} right now! {opp} cannot breathe!'],
-    dribble: ['¡Mira mira MIRA! {player} is dancing with the ball!'],
-    intent_commit: ['{team} sends EVERYBODY! Total attack, a lo loco!'],
-    intent_bunker: ['{team} parks el autobús! Everyone home!'],
-    intent_counterpress: ['{team} hunting like lobos to win it back!'],
-    levelLate: ['Still level! Ay ay ay, I cannot watch!'],
-    blowout: ['This is a FIESTA for {team}!'],
-    cagey: ['Mucho respeto between these two — nobody blinks.'],
-    filler: ['Qué ambiente in this stadium tonight!', 'The fans are singing, señores — this is fútbol!'],
-    aside_goal: [
-      'Andrés, my heart! Watch the replay — pura magia, no defense in the world stops that!',
-      'They practice this, eh? Beautiful movement, beautiful gol!',
-    ],
-    aside_save: [
-      'You do not score past him tonight, amigo. NO tonight!',
-      'Frame it! Put that save in a museum!',
-    ],
-    aside_miss: [
-      '¡Increíble que no entró! The goal was BEGGING for it!',
-      'He will dream of that one, te lo juro.',
-    ],
-    crowd: [
-      '¡ESCUCHA! Listen to la afición! ¡Qué ambiente!',
-      'The stadium is SHAKING, señores!',
-      '¡Los tambores, the songs! THIS is fútbol!',
-    ],
-    reply: [
-      '¡Así es, amigo! ¡Exactamente!',
-      '¡Exacto! You said it, hermano!',
-    ],
-  },
-  dry: {
-    kickoff: [
-      'We\'re off. {team}, {opp}, one ball between them.',
-      'Kickoff. Both teams contractually obligated to be here.',
-    ],
-    goal: [
-      'Goal. {player}. The scoreboard now reads {score}.',
-      'That\'s a goal for {player}. Somewhere, a defender is filing a complaint.',
-      '{player} scores. The net did its job. {score}.',
-    ],
-    goal_w: [
-      'Well. {player} just scored from {dist} metres. That was not in the scouting report.',
-      'From {dist} metres out. Sure, {player}. Why not.',
-    ],
-    goal_t: [
-      '{player} scores from roughly one yard. Ice water in the veins.',
-      'Open goal, {player}, tap-in. My grandmother buries that, but it counts.',
-    ],
-    og: ['Own goal. {player} with an inch-perfect finish into the wrong net.', 'That\'s an own goal for {player}. Bold strategy.'],
-    save: ['Saved. {keeper} doing keeper things.', '{keeper} with the stop. That\'s literally the job.'],
-    save_big: ['{keeper} just committed robbery on live television.', 'An outstanding save from {keeper}, who apparently woke up today.'],
-    nearMiss: ['Wide. {player} nearly made this interesting.', 'Just past the post. {player} sends his regards.'],
-    woodwork: ['Off the post. Physics remains undefeated, {player}.', 'The woodwork with the save of the match.'],
-    foul: ['Foul. {player} went through the man. And the man\'s ancestors.', 'Whistle. That one gets a stern look.'],
-    penalty: ['Penalty. Someone did something regrettable in the box.', 'Spot kick. Time to learn a lot about someone\'s nerves.'],
-    corner: ['Corner. Tall people, report to the box.'],
-    freekick: ['Free kick in shooting range. Wall assembly in progress.'],
-    half: ['Half-time. {score}. I\'ve seen worse.', 'That\'s the half. Oranges for some, tactics for others.'],
-    full: ['Full-time, {score}. We all learned something today, probably.', 'It\'s over. {score}. Set your expectations accordingly next week.'],
-    golden: ['Golden goal. Sudden death, minus the paperwork.'],
-    chain: ['{chain} consecutive passes from {team}. Somebody\'s been at training.', '{team} passing it around like it\'s rent day.'],
-    dominance: ['{team} have decided this is their ball now.', '{opp} are chasing shadows, and losing that race too.'],
-    dribble: ['{player} refuses to pass. Confidence, or hearing loss.', '{player} dribbling like the ball owes him money.'],
-    intent_commit: ['{team} going full send. Defense is a rumor now.'],
-    intent_bunker: ['{team} in maximum-turtle formation.'],
-    intent_counterpress: ['{team} pressing like the ball is a lost phone.'],
-    levelLate: ['Still tied this late. Cardiologists on standby.'],
-    blowout: ['This one\'s decided. We\'re all just being polite now.'],
-    cagey: ['Riveting stuff. Two teams, zero risk appetite.'],
-    filler: ['The grass is green. The ball is round. We continue.', 'Lovely evening for standing around a lawn.'],
-    aside_goal: [
-      'Replay confirms it: the defense was elsewhere. Possibly getting snacks.',
-      'Statistically, someone was going to score eventually. Here we are.',
-      'Clean strike. The goalkeeper\'s commute just got longer.',
-    ],
-    aside_save: [
-      'That save just earned someone a contract extension.',
-      'The shooter did everything right except account for the goalkeeper.',
-    ],
-    aside_miss: [
-      'The data says shoot from there. The data did not say shoot like that.',
-      'That miss will feature in the team meeting. Prominently.',
-    ],
-    crowd: [
-      'The crowd noise indicates feelings are being felt.',
-      'The fans are singing. Presumably about soccer.',
-      'It\'s loud in here. Someone\'s enjoying themselves.',
-    ],
-    reply: [
-      'Sure. What he said.',
-      'An astute observation. It did happen.',
-      'Correct.',
-    ],
-  },
-};
-
-function fill(t, slots) {
-  return t.replace(/\{(\w+)\}/g, (_, k) => slots[k] ?? '');
-}
-
-// pick a template for (persona, type), avoiding recently-used lines and
-// recently-used sentence openers so nothing repeats noticeably
-export function pickLine(persona, type, slots, recent, openers) {
-  const bank = BANK[persona]?.[type];
-  if (!bank || !bank.length) return null;
-  let pool = bank.filter((t) => !recent.includes(t));
-  if (openers?.length) {
-    const fresh = pool.filter((t) => !openers.includes(t.split(' ')[0]));
-    if (fresh.length) pool = fresh;
-  }
-  if (!pool.length) pool = bank;
-  const t = pool[(Math.random() * pool.length) | 0];
-  recent.push(t);
-  if (recent.length > RECENT_MAX) recent.shift();
-  if (openers) {
-    openers.push(t.split(' ')[0]);
-    if (openers.length > 5) openers.shift();
-  }
-  return fill(t, slots);
-}
-
-// --- rolling match summary --------------------------------------------------------
-export class MatchSummary {
-  constructor() {
-    this.momentum = 0;   // +1 = team A on top
-    this.chain = 0;
-    this.chainTeam = null;
-    this.shots = { A: 0, B: 0 };
-    this.epoch = 0;      // bumps on turnovers/goals — stale-line guard for the model
-  }
-
-  own(teamKey, passed) {
-    if (passed && teamKey === this.chainTeam) this.chain++;
-    else { this.chain = passed ? 1 : 0; if (teamKey !== this.chainTeam) this.epoch++; }
-    this.chainTeam = teamKey;
-    this.momentum += (teamKey === 'A' ? 1 : -1) * 0.06;
-    this.momentum = Math.max(-1, Math.min(1, this.momentum * 0.995));
-  }
-
-  shot(teamKey) { this.shots[teamKey]++; this.momentum += (teamKey === 'A' ? 0.12 : -0.12); }
-
-  // one compact line for model prompts
-  text(match) {
-    if (!match) return '';
-    const m = match;
-    return `${m.teamA.def.code} ${m.scoreA}-${m.scoreB} ${m.teamB.def.code}, ${m.clockText()}, `
-      + `${this.momentum > 0.35 ? m.teamA.def.code : this.momentum < -0.35 ? m.teamB.def.code : 'neither side'} on top, `
-      + `pass chain ${this.chain} (${this.chainTeam ?? '-'})`;
-  }
-}
-
 // --- booth shell (browser only) -------------------------------------------------------
 
 const MODES = ['off', 'bbc', 'hype', 'dry'];
@@ -423,12 +125,13 @@ const MODES = ['off', 'bbc', 'hype', 'dry'];
 export class Booth {
   constructor(audio) {
     this.audio = audio;
-    this.mode = 'off';
+    this.mode = 'bbc';
     this.match = null;
-    this.sum = new MatchSummary();
-    this.recent = [];
-    this.openers = [];
-    this.colorT = 8;
+    this.feed = new PlayByPlay();
+    this.captions = true;
+    this.engine = 'live';
+    this.voiceEngine = 'system';
+    this.pace = 'normal';
     this.speaking = false;
     this.lastKeyAt = 0;
     this.lastShot = null;
@@ -445,10 +148,35 @@ export class Booth {
     const saved = localStorage.getItem('pp-comm');
     if (MODES.includes(saved)) this.mode = saved;
     const savedVoice = localStorage.getItem('pp-voice');
-    this.voiceOn = savedVoice === null ? true : savedVoice === '1';
+    this.voiceOn = savedVoice === '1';
+    for (const [id,key] of Object.entries({ analyst:'engine', delivery:'voiceEngine', frequency:'pace' })) {
+      const el = document.getElementById(id);
+      const saved = localStorage.getItem('pp-'+key);
+      if ([...el.options].some(o => o.value === saved)) this[key] = saved;
+      el.value = this[key];
+      el.onchange = () => {
+        this[key] = el.value;
+        localStorage.setItem('pp-'+key, el.value);
+        if (key === 'engine') {
+          this._killLlm();
+          this._llmDead = false;
+          this._warmModel();
+        }
+        if (key === 'voiceEngine') this._stopSpeech();
+      };
+    }
+    const cc = document.getElementById('captions');
+    this.captions = cc.checked = localStorage.getItem('pp-captions') !== '0';
+    cc.onchange = () => {
+      this.captions = cc.checked;
+      localStorage.setItem('pp-captions', cc.checked ? '1' : '0');
+      if (!cc.checked) this._hideTicker();
+    };
+    this.status = document.getElementById('modelStatus');
+    this._warmModel();
     this._paintMode();
     btn.onclick = () => this.cycle();
-    this.audio.onChant = () => this._crowdMoment();
+
     if (typeof speechSynthesis !== 'undefined') {
       this._voices = speechSynthesis.getVoices();
       speechSynthesis.addEventListener?.('voiceschanged', () => {
@@ -467,6 +195,7 @@ export class Booth {
   }
 
   cycle() {
+    this.epoch++;
     this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
     localStorage.setItem('pp-comm', this.mode);
     this._paintMode();
@@ -488,227 +217,60 @@ export class Booth {
   }
 
   attach(match) {
+    this.detach();
     this.match = match;
-    this.sum = new MatchSummary();
-    this.recent = [];
-    this.openers = [];
-    this.colorT = 6 + Math.random() * 6;
-    this.lastShot = null;
-    this.cool.clear();
-    if (this.mode !== 'off') this.audio.duckCrowd(0.8);
+    this.feed = new PlayByPlay();
+    this.lastKeyAt = this.lastAnalysis = -Infinity;
+    this.priority = 0;
+    this._warmModel();
+    if (this.mode !== 'off' && this.voiceOn) this.audio.duckCrowd(0.8);
   }
 
   detach() {
     this.match = null;
-    clearTimeout(this._asideT);
-    clearTimeout(this._replyT);
+    this.epoch = (this.epoch || 0) + 1;
+    if (this._llm) this._llm.pending = null;
     this._stopSpeech();
     this._hideTicker();
     this.audio.duckCrowd(1);
   }
 
-  // ---- event intake -------------------------------------------------------------
-
-  evt(type, d = {}) {
+  evt(type,d = {}) {
     if (!this.match) return;
-    const m = this.match;
-    switch (type) {
-      case 'own':
-        this.sum.own(d.p.team.key, !!d.passed);
-        return;
-      case 'shot': {
-        const xg = xgFor(d.dist, Math.abs(d.z ?? 0), d.blockers ?? 0);
-        this.lastShot = { p: d.p, xg, dist: d.dist, at: performance.now() };
-        this.sum.shot(d.p.team.key);
-        return;
-      }
-      case 'goal': {
-        this.sum.epoch++;
-        const scorer = d.toucher ?? null;
-        const ls = this.lastShot && performance.now() - this.lastShot.at < 4500 ? this.lastShot : null;
-        const xg = ls?.xg ?? 0.3;
-        const dist = Math.round(ls?.dist ?? 12);
-        let sub = 'goal';
-        if (d.og) sub = 'og';
-        else if (xg < 0.13 || dist > 24) sub = 'goal_w';
-        else if (xg > 0.45) sub = 'goal_t';
-        this._key(sub, { player: scorer?.name ?? d.scorer.def.name, dist });
-        return;
-      }
-      case 'save':
-        this.sum.epoch++;
-        if (this.lastShot && this.lastShot.xg > 0.34) this._key('save_big', { keeper: d.gk.name });
-        else if (this.lastShot && (this.lastShot.xg > 0.16 || Math.random() < 0.4)) {
-          this._key('save', { keeper: d.gk.name });
-        }
-        return;
-      case 'nearMiss':
-        this.sum.epoch++;
-        this._key('nearMiss', { player: d.p?.name ?? '' });
-        return;
-      case 'woodwork':
-        this.sum.epoch++;
-        this._key('woodwork', { player: d.p?.name ?? '' });
-        return;
-      case 'foul':
-        if (!d.pen && Math.random() < 0.45) return;
-        this._key('foul', { player: d.fouler?.name ?? '' });
-        return;
-      case 'setpiece':
-        this.sum.epoch++;
-        if (d.kind === 'penalty') this._key('penalty', { team: d.team.def.name });
-        else if (d.kind === 'corner' && this._cooled('corner', 24)) this._key('corner', { team: d.team.def.name });
-        else if (d.kind === 'freekick' && d.att && this._cooled('freekick', 24)) this._key('freekick', { team: d.team.def.name });
-        return;
-      case 'kickoff':
-        if (d.first) this._key('kickoff', {});
-        return;
-      case 'half': this._key('half', {}); return;
-      case 'golden': this._key('golden', {}); return;
-      case 'full': this._key('full', {}); return;
-    }
+    const fact = eventFacts(this.match,type,d);
+    this.broadcast?.(fact);
+    this.receive(fact);
   }
 
-  _cooled(k, secs) {
+  receive(fact) {
+    const call = this.feed.describe(fact);
+    if (!call || this.mode === 'off') return;
     const now = performance.now();
-    if (now - (this.cool.get(k) ?? -1e9) < secs * 1000) return false;
-    this.cool.set(k, now);
-    return true;
+    this.epoch++;
+    if (call.priority === 0 && this.pace === 'highlights') return;
+    const gap = this.pace === 'busy' ? 1150 : 2250;
+    if (call.priority < 2 && now-this.lastKeyAt < (this.priority >= 2 ? 2300 : call.priority ? 850 : gap)) return;
+    if (fact.type === 'kickoff' && now-this.lastKeyAt < 2500) return;
+    this.lastKeyAt = now;
+    this.priority = call.priority;
+    const line = this.mode === 'hype' && fact.type === 'goal' ? '¡Gol! '+call.line : call.line;
+    this._say(line, 'pbp', call.priority >= 2, excitementFor(fact.type));
+    this._analyse(fact, now);
   }
 
-  _slots(extra = {}) {
-    const m = this.match;
-    const s = this.sum;
-    const onTop = s.momentum > 0 ? m.teamA : m.teamB;
-    return {
-      team: m.teamA.def.name, opp: m.teamB.def.name,
-      score: `${m.teamA.def.code} ${m.scoreA}–${m.scoreB} ${m.teamB.def.code}`,
-      min: m.clockText().split("'")[0],
-      chain: s.chain,
-      onTop: onTop.def.name,
-      ...extra,
-    };
-  }
-
-  _key(type, extra) {
-    if (this.mode === 'off') return;
-    this.lastKeyAt = performance.now();
-    this.sum.epoch++; // key moments invalidate any pending model color
-    const m = this.match;
-    const e = excitementFor(type, {
-      min: parseInt(m.clockText()) || 0,
-      diff: Math.abs(m.scoreA - m.scoreB),
-      golden: !!m.golden,
-    });
-    const line = pickLine(this.mode, type, this._slots(extra), this.recent, this.openers);
-    if (line) this._say(line, 'pbp', true, e);
-    // two-man booth: the analyst weighs in after the big moments
-    const aside = type.startsWith('goal') ? 'aside_goal'
-      : type === 'save_big' ? 'aside_save'
-      : type === 'nearMiss' || type === 'woodwork' ? 'aside_miss' : null;
-    if (aside && !(type === 'nearMiss' && Math.random() < 0.5)) this._queueAside(aside, extra, 3, e * 0.75);
-    // ...and on the truly big ones the lead answers back — a real exchange
-    if (type === 'goal_w' || (type.startsWith('goal') && e >= 0.85)) this._queueReply(e * 0.7);
-  }
-
-  _queueAside(type, extra, tries = 3, e = 0.35) {
-    const keyAt = this.lastKeyAt;
-    clearTimeout(this._asideT);
-    this._asideT = setTimeout(() => {
-      // still the same moment? (no newer key line, booth on, match attached)
-      if (this.mode === 'off' || !this.match || this.lastKeyAt !== keyAt) return;
-      if (this.speaking) {
-        // play-by-play still talking — wait for the mic, don't drop the aside
-        if (tries > 0) this._queueAside(type, extra, tries - 1, e);
-        return;
-      }
-      const line = pickLine(this.mode, type, this._slots(extra), this.recent, this.openers);
-      if (line) this._say(line, 'ana', false, e);
-    }, tries === 3 ? 3400 : 1800);
-  }
-
-  // third beat of the exchange: play-by-play acknowledges the analyst. Runs
-  // AFTER the aside slot, with the same staleness contract.
-  _queueReply(e, tries = 2) {
-    const keyAt = this.lastKeyAt;
-    clearTimeout(this._replyT);
-    this._replyT = setTimeout(() => {
-      if (this.mode === 'off' || !this.match || this.lastKeyAt !== keyAt) return;
-      if (this.speaking) {
-        if (tries > 0) this._queueReply(e, tries - 1);
-        return;
-      }
-      const line = pickLine(this.mode, 'reply', this._slots({}), this.recent, this.openers);
-      if (line) this._say(line, 'pbp', false, e);
-    }, tries === 2 ? 6600 : 2000);
-  }
-
-  // the terraces start a chant (audio.onChant) → the lead sometimes calls it out
-  _crowdMoment() {
-    if (this.mode === 'off' || !this.match || !this.live || this.speaking) return;
-    if (performance.now() - this.lastKeyAt < 9000) return;
-    if (Math.random() > 0.5 || !this._cooled('crowd', 50)) return;
-    const line = pickLine(this.mode, 'crowd', this._slots({}), this.recent, this.openers);
-    if (line) this._say(line, 'pbp', false, 0.5);
-  }
-
-  // ---- build-up color ------------------------------------------------------------
-
-  update(dt, live) {
-    this.live = live;
-    if (!live || this.mode === 'off' || !this.match) return;
-    this.colorT -= dt;
-    if (this.colorT > 0) return;
-    this.colorT = 12 + Math.random() * 8;
-    if (this.speaking || performance.now() - this.lastKeyAt < 5000) return;
-    this._modelColor() || this._templateColor();
-  }
-
-  _colorTopic() {
-    const m = this.match, s = this.sum;
-    const min = parseInt(m.clockText()) || 0;
-    const diff = Math.abs(m.scoreA - m.scoreB);
-    const cands = [];
-    if (s.chain >= 4) cands.push(['chain', { team: (s.chainTeam === 'A' ? m.teamA : m.teamB).def.name }]);
-    if (m.ball.owner && m.ball.owner.ownerT > 2.6) cands.push(['dribble', { player: m.ball.owner.name }]);
-    if (Math.abs(s.momentum) > 0.6) {
-      const top = s.momentum > 0 ? m.teamA : m.teamB;
-      cands.push(['dominance', { team: top.def.name, opp: m.otherTeam(top).def.name }]);
-    }
-    for (const t of [m.teamA, m.teamB]) {
-      if (t.intent === 'commit' || t.intent === 'bunker' || t.intent === 'counterpress') {
-        cands.push([`intent_${t.intent}`, { team: t.def.name }]);
-      }
-    }
-    if (diff === 0 && min > 68) cands.push(['levelLate', {}]);
-    if (diff >= 3) cands.push(['blowout', { team: (m.scoreA > m.scoreB ? m.teamA : m.teamB).def.name, opp: (m.scoreA > m.scoreB ? m.teamB : m.teamA).def.name }]);
-    if (s.shots.A + s.shots.B < 2 && min > 25) cands.push(['cagey', {}]);
-    cands.push(['filler', {}]);
-    return cands[(Math.random() * cands.length) | 0];
-  }
-
-  _templateColor() {
-    const [type, extra] = this._colorTopic();
-    const line = pickLine(this.mode, type, this._slots(extra), this.recent, this.openers);
-    if (line) this._say(line, 'ana', false, excitementFor(type));
-  }
-
-  // ---- optional model color (3b) --------------------------------------------------
-  // Small in-browser model (Web Worker + WebGPU) generates ONLY the rate-limited
-  // build-up color. Never on the event path, never awaited, dropped when stale.
+  update(dt, live) { this.live = live; }
 
   _warmModel() {
-    if (this._llm || this._llmDead) return;
-    if (typeof navigator === 'undefined' || !navigator.gpu || typeof Worker === 'undefined') {
-      this._llmDead = true;
-      return;
-    }
-    this._llm = { state: 'probing', worker: null, reqId: 0, pending: null };
-    // adapter probe BEFORE any network: no WebGPU → no download, ever
-    navigator.gpu.requestAdapter().then((adapter) => {
-      if (!adapter || !this._llm) return this._killLlm();
-      this._spawnLlm();
-    }).catch(() => this._killLlm());
+    if (this.engine === 'live') { this.status.textContent = 'Live calls • no model download'; return; }
+    if (this.mode === 'off' || this._llm || this._llmDead) return;
+    this.status.textContent = 'Connecting to local analyst…';
+    this._llm = {state:'loading', reqId:0};
+    if (this.engine === 'ollama') return this._spawnLlm();
+    if (!navigator.gpu) return this._killLlm();
+    const current = this._llm;
+    navigator.gpu.requestAdapter().then(adapter => {
+      if (this._llm === current) adapter ? this._spawnLlm() : this._killLlm();
+    }).catch(() => { if (this._llm === current) this._killLlm(); });
   }
 
   _spawnLlm() {
@@ -719,17 +281,20 @@ export class Booth {
       let progressAt = performance.now();
       w.onmessage = (e) => {
         const m = e.data;
-        if (!this._llm) return;
+        if (this._llm?.worker !== w) return;
         if (m.t === 'progress') progressAt = performance.now();
-        else if (m.t === 'ready') this._llm.state = 'ready';
+        else if (m.t === 'ready') {
+          this._llm.state = 'ready';
+          this.status.textContent = (this.engine === 'ollama' ? 'Gemma 3' : 'Qwen') + ' • ready on device';
+        }
         else if (m.t === 'fail') this._killLlm();
         else if (m.t === 'line') this._onModelLine(m);
       };
       w.onerror = () => this._killLlm();
-      w.postMessage({ t: 'init', cdn: LLM_CDN, model: LLM_MODEL });
+      w.postMessage({ t: 'init', engine:this.engine, cdn: LLM_CDN, model: LLM_MODEL });
       // watchdog: stalled download (blocked/throttled CDN) → give up silently
       const watch = setInterval(() => {
-        if (!this._llm || this._llm.state === 'ready') return clearInterval(watch);
+        if (this._llm?.worker !== w || this._llm.state === 'ready') return clearInterval(watch);
         if (performance.now() - progressAt > 30000) { clearInterval(watch); this._killLlm(); }
       }, 5000);
     } catch {
@@ -740,43 +305,36 @@ export class Booth {
   _killLlm() {
     try { this._llm?.worker?.terminate(); } catch {}
     this._llm = null;
-    this._llmDead = true; // templates carry the booth from here on
+    this._llmDead = true;
+    this.status.textContent = 'Model unavailable • live calls active';
   }
 
-  _modelColor() {
+  _analyse(fact, now) {
     const L = this._llm;
-    if (!L || L.state !== 'ready') return false;
-    if (L.pending) {
-      // a generation that never returned shouldn't wedge the booth
-      if (performance.now() - L.pending.at > 12000) L.pending = null;
-      return false;
-    }
-    const [type, extra] = this._colorTopic();
+    if (L?.state !== 'ready' || now-this.lastAnalysis < 6000) return;
+    if (L.pending && now-L.pending.at < 6500) return;
+    const options = this.feed.options(fact);
+    if (!options.length) return;
     const id = ++L.reqId;
-    L.pending = { id, epoch: this.sum.epoch, at: performance.now() };
-    const avoid = this.recent.slice(-4).map((t) => t.slice(0, 40)).join(' | ');
-    L.worker.postMessage({
-      t: 'gen', id,
-      messages: [
-        { role: 'system', content: LLM_PERSONA[this.mode] },
-        { role: 'user', content: `Match state: ${this.sum.text(this.match)}. Talk about: ${type} ${JSON.stringify(extra)}. `
-          + `Reply with ONE sentence of color commentary, under 15 words, no quotes, no hashtags. Avoid resembling: ${avoid}` },
-      ],
-    });
-    return true; // this color slot is spoken async (or dropped if stale)
+    L.pending = { id, epoch:this.epoch, at:now, options };
+    this.lastAnalysis = now;
+    L.worker.postMessage({t:'gen', id, count:options.length, messages:[
+      {role:'system', content: LLM_PERSONA[this.mode] + ' Choose the most informative and least repetitive follow-up. Output only its number.'},
+      {role:'user', content: this.feed.history.join(' / ')+'\n'+options.map((o,i)=>(i+1)+'. '+o).join('\n')},
+    ]});
   }
 
   _onModelLine(m) {
     const req = this._llm?.pending;
-    if (!req || req.id !== m.id) return;
+    if (!req || m.id !== req.id) return;
     this._llm.pending = null;
-    if (!m.text || this.mode === 'off' || !this.match || !this.live) return;
-    // stale guards: possession flipped / key moment landed since the request
-    if (req.epoch !== this.sum.epoch || this.speaking) return;
-    if (performance.now() - this.lastKeyAt < 5000) return;
-    const line = m.text.trim().replace(/^["'“”]+|["'“”]+$/g, '').split('\n')[0];
-    if (line.length < 4 || line.length > 150) return;
-    this._say(line, 'ana', false);
+    const line = chooseAnalysis(m.text, req.options);
+    const age = performance.now()-req.at;
+    if (!line || age > 4800) return;
+    setTimeout(() => {
+      if (this.mode === 'off' || this.epoch !== req.epoch || this.speaking || performance.now()-req.at > 5000) return;
+      this._say(line,'ana',false);
+    }, Math.max(0,2000-age));
   }
 
   // ---- delivery -------------------------------------------------------------------
@@ -834,9 +392,9 @@ export class Booth {
     // (Kokoro for English booths, Piper for HYPE's Spanish) → browser speech.
     // Engaging a persona kicks off the loads; every tier degrades to the next.
     this._warmNeural();
-    const ev = this._elevenVoice(reg);
+    const ev = this.voiceEngine === 'cloud' && this._elevenVoice(reg);
     if (ev) { this._sayEleven(line, reg, interrupt, e, ev); return; }
-    const nv = this._neuralVoice(reg);
+    const nv = this.voiceEngine === 'neural' && this._neuralVoice(reg);
     if (nv) { this._sayNeural(line, reg, interrupt, nv, e); return; }
     if (typeof speechSynthesis === 'undefined') return;
     if (!interrupt && this.speaking) return;
@@ -986,7 +544,8 @@ export class Booth {
   _warmNeural() {
     const P = PERSONAS[this.mode];
     if (!P) return;
-    this._warmEleven(); // top of the ladder; probes once, no download
+    if (this.voiceEngine === 'cloud') return this._warmEleven();
+    if (this.voiceEngine !== 'neural') return;
     if (P.kokoro) this._warmTts();
     if (P.piper) this._warmPiper();
   }
@@ -1222,12 +781,14 @@ export class Booth {
   }
 
   _show(line, who) {
-    if (!this.ticker) return;
-    this.ticker.innerHTML = `<b>${who}</b>&nbsp; ${line}`;
+    if (!this.ticker || !this.captions) return;
+    const speaker = document.createElement('b');
+    speaker.textContent = who;
+    this.ticker.replaceChildren(speaker,' '+line);
     this.ticker.classList.remove('hidden');
     this.ticker.style.opacity = 1;
     clearTimeout(this._tickT);
-    this._tickT = setTimeout(() => { this.ticker.style.opacity = 0; }, 6000);
+    this._tickT = setTimeout(() => { this.ticker.style.opacity = 0; }, 4200);
   }
 
   _hideTicker() {

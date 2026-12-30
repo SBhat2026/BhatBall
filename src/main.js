@@ -641,9 +641,10 @@ function startHostedMatch(cfg) {
   g.match = match;
   game = g;
   if (cfg.lan) applyAvatars(match); // decal custom faces + tell clients
+  booth.broadcast = cfg.lan ? fact => castAll({ k:'play', fact }) : null;
   booth.attach(match);
   // the constructor inlines the first kickoff, so announce it here
-  booth.evt('kickoff', { first: !cfg.restore });
+  booth.evt('kickoff', { first: !cfg.restore, team:match.teamA });
   return g;
 }
 
@@ -1903,7 +1904,12 @@ function castBracket(done = false) {
 
 function handleCast(d) {
   switch (d.k) {
+    case 'play':
+      if (game?.kind === 'client' && d.fact) booth.receive(d.fact);
+      break;
     case 'fixture': {
+      booth.broadcast = null;
+      booth.attach(null);
       clientFixture = { aDef: d.aDef ?? TEAMS[d.a], bDef: d.bDef ?? TEAMS[d.b], mode: d.mode ?? '11' };
       clientFixture.kits = resolveKits(clientFixture.aDef, clientFixture.bDef);
       clientSide = d.sides[myId] ?? null;
@@ -1980,6 +1986,7 @@ function handleCast(d) {
       if (!game) $('bracketOverlay').classList.remove('hidden');
       break;
     case 'aborted':
+      booth.detach();
       game = null; clientView = null;
       $('hud').classList.add('hidden');
       $('lobby').classList.remove('hidden');

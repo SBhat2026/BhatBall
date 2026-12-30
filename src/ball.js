@@ -22,6 +22,8 @@ export class Ball {
   }
 
   reset(x = 0, z = 0) {
+    this.lastTouch = null;
+    this.frameHit = false;
     this.pos.set(x, BALL.r, z);
     this.vel.set(0, 0, 0);
     this.spin.set(0, 0, 0);
@@ -151,7 +153,7 @@ export class Ball {
             if (dot < 0) {
               this.vel.x -= 1.7 * dot * nx;
               this.vel.z -= 1.7 * dot * nz;
-              this.frameHit = true; // booth: "off the post!"
+              this.frameHit = 'post'; // booth: "off the post!"
             }
           }
         }
@@ -167,7 +169,7 @@ export class Ball {
           if (dot < 0) {
             this.vel.x -= 1.7 * dot * nx;
             this.vel.y -= 1.7 * dot * ny;
-            this.frameHit = true; // booth: "off the bar!"
+            this.frameHit = 'bar'; // booth: "off the bar!"
           }
         }
       }
