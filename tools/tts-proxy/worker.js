@@ -1,4 +1,4 @@
-// Cloudflare Worker: ElevenLabs commentary-voice proxy for BhatBall.
+// Cloudflare Worker: ElevenLabs commentary-voice proxy for Studs Up.
 //
 // Keeps the ElevenLabs API key SERVER-SIDE so the static GitHub Pages build can
 // offer broadcast-quality booth voices without exposing credentials in client

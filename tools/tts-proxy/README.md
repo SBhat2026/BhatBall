@@ -1,4 +1,4 @@
-# BhatBall TTS proxy (ElevenLabs)
+# Studs Up TTS proxy (ElevenLabs)
 
 Broadcast-quality booth voices for the commentary. The static site can't hold
 an API key, so this Worker keeps it server-side and rate-limits per IP + globally.

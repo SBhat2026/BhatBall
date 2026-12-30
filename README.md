@@ -1,20 +1,18 @@
-# BhatBall ⚽
+# Studs Up
 
-A FIFA-style 11v11 soccer game that runs entirely in your web browser — real ball physics, utility-based AI that adapts to how you play, several national teams with authentic formations and play styles, set pieces, skill moves, and a knockout cup.
+Play [Studs Up](https://bhatball.pages.dev) or open the [GitHub Pages mirror](https://sbhat2026.github.io/BhatBall/).
+The project keeps its original repository, links and save keys.
 
-Built with Three.js. No installs, no accounts, no downloads.
+Play full 11v11, a World Cup, online street matches or a private knockout cup.
+The **Set pieces** practice mode lets you repeat a corner or throw-in without
+affecting your career. In 11v11, choose your taker with **Tab**. Aim with the
+mouse or movement keys and hold Space to extend the projected arc. Release
+when the ring reaches your target. In practice, **R** repeats the delivery,
+**T** swaps the drill and **Esc** returns to the menu.
 
-## ▶️ Play now
-
-**https://bhatball.pages.dev** &nbsp;·&nbsp; mirror: **https://sbhat2026.github.io/BhatBall/**
-
-Open either link and press **Kick Off**. They're identical — the `pages.dev` one
-is a second domain in case a school/office filter blocks `github.io`.
-
-> **On a locked-down computer** (school Mac, no admin, GitHub blocked, can't
-> install git)? See **[DISTRIBUTION.md](DISTRIBUTION.md)** — you can run the whole
-> game from a single file emailed or shared over Google Drive, and multiplayer
-> still works.
+**Settings** saves your camera, rendering, pitch pattern, marker, text size,
+map, nameplates, hints, mouse aim and motion preferences on this device.
+Automatic quality can switch to lighter rendering on slower hardware.
 
 ## 🎮 How to play (single player)
 
@@ -25,7 +23,6 @@ Pick your team, an opponent (or 🎲 Random), a stadium, difficulty, and match l
 | **WASD** / arrow keys | Move |
 | **Shift** | Sprint |
 | **J** | Tap = pass · hold = through ball |
-| **Space** | Shoot (hold for power) |
 | **I** | Finesse curl |
 | **L** | Chip / lob |
 | **F** | Hold for close control, tap at a defender to attempt a nutmeg |
@@ -33,8 +30,8 @@ Pick your team, an opponent (or 🎲 Random), a stadium, difficulty, and match l
 | **Q** | Sombrero flick |
 | **E** | Bicycle kick (when the ball is in the air) |
 | **K** | Slide tackle |
-| **Tab** | Switch player |
-| **C** | Camera (broadcast ↔ first-person) |
+| **Tab** | Choose a player or restart taker in 11v11 |
+| **C** | Cycle broadcast, tactical and first-person views |
 | **H** | Controls panel |
 | **P** / **Esc** | Pause |
 | **M** | Mute |
@@ -42,23 +39,19 @@ Pick your team, an opponent (or 🎲 Random), a stadium, difficulty, and match l
 - **Save & resume** — pause mid-match and choose *Save & return to menu*; the Resume button brings it back later.
 - **Difficulties** — Chill, Classic, Legend.
 
-## 💻 Running it locally on a Mac (optional)
+## Run locally
 
-Only needed if you want to play offline or hack on the code. macOS already ships with everything required:
+With Node.js 22 and npm installed, run
 
-```bash
-git clone https://github.com/SBhat2026/BhatBall.git
-cd BhatBall
-python3 -m http.server 8000
+```sh
+git clone https://github.com/SBhat2026/BhatBall.git Studs-Up
+cd Studs-Up
+npm ci
+npm start
 ```
 
-Then open **http://localhost:8000** in your browser. (`python3` is preinstalled on macOS — no downloads. Any static file server works; Node.js is *not* required.)
-
-> **No git / GitHub blocked?** A managed Mac often can't install git (it wants
-> Xcode Command Line Tools). Grab the offline bundle instead — see
-> **[DISTRIBUTION.md](DISTRIBUTION.md)**: `npm run dist` produces a ~650 KB zip
-> (share it via Google Drive or email) and a single double-click `bhatball.html`.
-> Both run with the same `python3 -m http.server`.
+Open http://localhost:3080. For a standalone file or zip, see
+[DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## 🌐 Multiplayer
 
@@ -109,4 +102,4 @@ gemma3:1b available to verify the local model against a simulated volley.
 
 ## License
 
-MIT
+See [LICENSE](LICENSE).

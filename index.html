@@ -602,7 +602,7 @@
     </div>
   </div>
 
-  <script src="./vendor/peerjs.min.js?v=20261230a"></script>
+  <script src="./vendor/peerjs.min.js?v=20261230b"></script>
   <script>
     // Set after deploying tools/rooms. WebRTC remains available independently.
     window.BHATBALL_ROOMS ??= 'wss://bhatball-rooms.prismlab.workers.dev';
@@ -614,8 +614,8 @@
     // uploaded photos are just cropped (no AI).
     window.BHATBALL_AI = { url: 'https://bhatball-ai-proxy.prismlab.workers.dev' };
 
-    // Premium booth voices (ElevenLabs) via the Worker in tools/tts-proxy/.
-    // The booth probes this once per session: if the Worker has its key,
+    // Optional online booth voices (ElevenLabs) via the Worker in tools/tts-proxy/.
+    // The booth only probes this when the player selects ElevenLabs. If configured,
     // commentary speaks in broadcast voices; otherwise the free in-browser
     // engines (Kokoro/Piper) carry on. Safe to leave set either way.
     window.BHATBALL_TTS = { url: 'https://bhatball-tts-proxy.prismlab.workers.dev' };
@@ -626,6 +626,6 @@
       "three/addons/": "./vendor/jsm/"
     } }
   </script>
-  <script type="module" src="./src/main.js?v=20261230a"></script>
+  <script type="module" src="./src/main.js?v=20261230b"></script>
 </body>
 </html>

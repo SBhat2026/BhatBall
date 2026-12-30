@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Health check for the BhatBall TURN relay (tools/turn/fly, coturn on Fly.io).
+// Health check for the Studs Up TURN relay (tools/turn/fly, coturn on Fly.io).
 //
 // Run this FIRST when Online Rooms "worked yesterday" and now hang: a stopped
 // relay is invisible from the game — joins on strict networks just time out

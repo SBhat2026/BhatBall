@@ -1,4 +1,4 @@
-# coturn TURN relay for BhatBall Online Rooms, on Fly.io.
+# coturn TURN relay for Studs Up Online Rooms, on Fly.io.
 # Needs a DEDICATED IPv4 (fly ips allocate-v4) — shared IPs only serve 80/443.
 # Deploy: see tools/turn/fly/README.md
 #

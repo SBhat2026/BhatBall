@@ -923,7 +923,7 @@ let clientView = null;
 let clientTape = [];        // client-side rolling snapshot tape for replays
 
 // --- online room: connection mode --------------------------------------------
-export const BUILD = '2026-12-30a';
+export const BUILD = '2026-12-30b';
 const MODE_KEY = 'bhatball.netMode2';
 const NAME_KEY = 'bhatball.playerName';
 const QS = new URLSearchParams(location.search);
@@ -1484,7 +1484,7 @@ if ($('btnTheater')) {
   $('theaterImport').onchange = async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
     try { await importReplay(f); renderTheaterList(); $('theaterNote').textContent = 'Clip imported.'; }
-    catch { $('theaterNote').textContent = 'That file isn’t a BhatBall replay.'; }
+    catch { $('theaterNote').textContent = 'That file isn’t a Studs Up replay.'; }
   };
   $('btnTheaterExit').onclick = exitTheater;
   $('btnTheaterPrev').onclick = () => theater && playReplayAt(theater.list, theater.idx - 1, false);

@@ -1,4 +1,4 @@
-# BhatBall AI face proxy (Cloudflare Worker)
+# Studs Up AI face proxy (Cloudflare Worker)
 
 Keeps your **Gemini API key server-side** so the static GitHub Pages build can
 offer AI-styled avatars without shipping credentials to the browser. The client

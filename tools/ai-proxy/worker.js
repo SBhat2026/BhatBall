@@ -1,4 +1,4 @@
-// Cloudflare Worker: Gemini image-stylize proxy for BhatBall custom faces.
+// Cloudflare Worker: Gemini image-stylize proxy for Studs Up custom faces.
 //
 // Keeps the Gemini API key SERVER-SIDE so the static GitHub Pages build can
 // offer AI-styled avatars without exposing credentials in client JS. The

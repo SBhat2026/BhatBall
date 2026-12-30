@@ -40,7 +40,7 @@ export function exportReplay(rec) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const tag = `${rec.aCode || 'A'}-${rec.bCode || 'B'}`.replace(/[^A-Za-z0-9-]/g, '');
-  a.href = url; a.download = `bhatball-goal-${tag}-${rec.id || Date.now()}.json`;
+  a.href = url; a.download = `studs-up-goal-${tag}-${rec.id || Date.now()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -48,7 +48,7 @@ export function exportReplay(rec) {
 export async function importReplay(file) {
   const text = await file.text();
   const rec = JSON.parse(text);
-  if (!rec || !Array.isArray(rec.frames) || !rec.aDef || !rec.bDef) throw new Error('not a BhatBall replay');
+  if (!rec || !Array.isArray(rec.frames) || !rec.aDef || !rec.bDef) throw new Error('not a Studs Up replay');
   // give it a fresh id + persist so it shows up in the shelf
   return saveReplay({ ...rec, imported: true });
 }

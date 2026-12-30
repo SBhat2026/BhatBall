@@ -1,7 +1,7 @@
 {
-  "name": "pastel-pitch",
+  "name": "studs-up",
   "version": "0.1.0",
-  "description": "Pastel FIFA-style 11v11 soccer — Three.js",
+  "description": "Studs Up • 11v11 and street football in Three.js",
   "type": "module",
   "scripts": {
     "start": "node server.js",

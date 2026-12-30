@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Install + configure coturn as the TURN relay for BhatBall Online Rooms.
+# Install + configure coturn as the TURN relay for Studs Up Online Rooms.
 # Run ON THE SERVER (Ubuntu/Debian VM with a public IP), as root.
 #
 #   sudo ./setup-coturn.sh <PUBLIC_IP> [TURN_PASSWORD]
 #
-# If PASSWORD is omitted, a strong one is generated and printed. At the end it
-# prints the exact window.BHATBALL_ICE snippet to paste into index.html.
+# If PASSWORD is omitted, a strong one is generated for the private relay config.
 set -euo pipefail
 
 PUBLIC_IP="${1:-}"
@@ -51,21 +50,4 @@ systemctl restart coturn
 sleep 1
 systemctl --no-pager --full status coturn | head -n 5 || true
 
-cat <<EOF
-
-============================================================================
- coturn is up. Paste this into index.html (uncomment the BHATBALL_ICE block):
-
-   <script>
-     window.BHATBALL_ICE = [
-       { urls: 'stun:stun.l.google.com:19302' },
-       { urls: 'turn:${PUBLIC_IP}:3478?transport=udp', username: 'bhatball', credential: '${PASSWORD}' },
-       { urls: 'turn:${PUBLIC_IP}:3478?transport=tcp', username: 'bhatball', credential: '${PASSWORD}' },
-     ];
-   </script>
-
- Verify from a browser console anywhere:
-   Trickle-ICE test → https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/
-   (enter turn:${PUBLIC_IP}:3478, user bhatball, pass above — expect a 'relay' row)
-============================================================================
-EOF
+echo "Keep relay credentials private. Use expiring credentials for public clients."

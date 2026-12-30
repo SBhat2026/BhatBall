@@ -1,4 +1,4 @@
-// Static server + LAN room relay for Pastel Pitch.
+// Static server + LAN room relay for Studs Up.
 // The HOST BROWSER is authoritative for gameplay; this server only serves files
 // and relays lobby/roster/input/state messages between host and joiners.
 import http from 'http';
@@ -146,7 +146,7 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  ⚽ Pastel Pitch`);
+  console.log(`\n  ⚽ Studs Up`);
   console.log(`  Local:   http://localhost:${PORT}`);
   for (const url of lanURLs()) console.log(`  LAN:     ${url}  ← share this with joiners`);
   console.log('');

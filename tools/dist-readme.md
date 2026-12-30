@@ -1,46 +1,18 @@
-# ⚽ BhatBall — how to run it (no install, no GitHub)
+# Studs Up
 
-This is the whole game in one folder. Your Mac already has everything needed
-(`python3` is built in). Two ways to play:
+Double-click **studs-up.html** to play. To use model workers, serve this
+folder locally with `python3 -m http.server 8000` if Python 3 is installed,
+then visit http://localhost:8000.
 
-## Easiest: double-click
-Open **`bhatball.html`** (the single-file version, if it's in this folder).
-It just opens in your browser. Note: on some school Macs, *saved data*
-(career/custom teams/replays) and the neural commentary voices may not work
-from a double-clicked file — if you want those, use the server way below.
+WASD moves, Shift sprints, J passes and Space shoots. Tap F to try a nutmeg
+or hold it for tight control. Release Space in the lime zone to drive a shot.
+H opens all controls. C switches camera. The speaker controls subtitles,
+commentary and match sounds.
 
-## Full features: 2 lines in Terminal
-1. Open **Terminal** (Spotlight → type "Terminal").
-2. Paste these two lines (drag the folder onto Terminal after typing `cd ` to
-   fill in the path automatically):
+Choose **Set pieces** to practice. Tab changes the taker. Aim with the mouse
+or movement keys, hold Space to extend the arc and release to deliver.
+R repeats, T swaps drills and Esc exits.
 
-   ```
-   cd /path/to/BhatBall
-   python3 -m http.server 8000
-   ```
-
-3. Open your browser to **http://localhost:8000**
-
-That's it. Leave the Terminal window open while you play; close it when done.
-
-## Multiplayer
-Click **🌐 Online Room**. The host clicks *Host a room* and shares the 4-letter
-code; friends type it in from anywhere. It connects peer-to-peer — no server,
-no shared network needed. Works between two school Macs, or school ↔ home. This
-works no matter how you opened the game (even a double-clicked file), because the
-connection goes over the internet, not through GitHub.
-
-**If a join hangs on a strict network:**
-- Both on the same Wi-Fi? Use LAN mode — no internet needed. On one machine run
-  `npm start` (needs Node.js), note the `LAN: http://192.168.x.x:3080` line it
-  prints, and everyone opens that address with `?ws` added (e.g.
-  `http://192.168.x.x:3080/?ws`).
-- Different networks and it won't connect? The school firewall is blocking
-  WebRTC — add a TURN relay on port 443 (see the main README) or tether one
-  computer to a phone hotspot.
-
-## Troubleshooting
-- **"command not found: python3"** → try `python -m http.server 8000`.
-- **Port already in use** → change `8000` to `8001` (and the URL to match).
-- **Blank page on double-click** → use the Terminal way; some browsers block
-  the game's modules from `file://`.
+For multiplayer choose **Online Room** and share the four letters and mode.
+Keep the host tab active. Hosted rooms need internet access. To share a
+clickable link from a file, send the public game URL and room code.
