@@ -182,6 +182,7 @@ export function buildRig(kit, skinTone, isGK, opts = {}) {
     }));
     tag.scale.set(2.65 / (PLAYER.vis ?? 1), 0.67 / (PLAYER.vis ?? 1), 1);
     tag.position.set(0, 2.32, 0);
+    tag.name = 'nameplate';
     tag.renderOrder = 5;
     g.add(tag);
   }

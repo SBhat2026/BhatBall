@@ -242,6 +242,17 @@
   @media(max-width:950px){#minimap{width:145px;height:auto}#ticker{bottom:135px}#hint{font-size:10px}#netPill{top:75px}}
   #restart { position:absolute; top:78px; left:18px; width:200px; max-width:26vw; line-height:1.6; font-size:13px; font-weight:650; color:white; background:#152238e8; border-radius:9px; padding:10px 15px; }
   #hud:has(#restart:not(.hidden)) #banner {display:none}
+  #preferences {color:var(--ink);border:0;border-radius:20px;margin:auto;width:min(465px,92vw);max-height:90vh;padding:26px;background:#fbfbff;box-shadow:0 15px 56px #12183855}
+  #preferences::backdrop {background:#0e1c43aa;backdrop-filter:blur(6px)}
+  #preferences label {display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px;font-weight:600}
+  #preferences h2 {margin:20px 0 12px}
+  #preferences select,#audioPanel select {padding:6px 10px;border-radius:7px;background:#eeedf7;border:1px solid #d9d9ec;color:var(--ink);margin-left:auto}
+  #preferences input {accent-color:var(--accent)}
+  #preferences input[type=range] {margin-left:auto;width:37%}
+  #preferences output {font-weight:500;color:#5145df}
+  #preferences .toggles {display:grid;grid-template-columns:1fr 1fr}
+  #preferences .toggles label {margin:6px 0}
+  @media(max-width:720px){#btnPrefs {float:none!important}#menu .btnRow button{padding:8px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -301,6 +312,7 @@
 
   <div id="menu" class="overlay">
     <div class="card">
+      <button id="btnPrefs" class="ghost" style="float:right;margin:6px 0">Settings</button>
       <h1>STUDS <em>UP</em></h1>
       <div class="sub">Pick your XI. Own the pitch.</div>
 
@@ -393,6 +405,28 @@
     </div>
   </div>
 
+  <dialog id="preferences">
+    <form method="dialog">
+      <h1>Settings</h1>
+      <p class="sub">Saved on this device. Match rules stay the same for everyone.</p>
+      <h2>Picture</h2>
+      <label>Rendering <select id="pref-quality"><option value="auto">Automatic</option><option value="full">High detail</option><option value="fast">Performance</option></select></label>
+      <label>Pitch <select id="pref-stripes"><option value="classic">Stripes</option><option value="checks">Crosscut</option><option value="solid">Plain</option></select></label>
+      <label>Starting view <select id="pref-angle"><option value="broadcast">Broadcast</option><option value="wide">Tactical</option><option value="fp">First person</option></select></label>
+      <label>Camera distance <output id="distanceValue"></output><input id="pref-distance" type="range" min="80" max="135" step="5"></label>
+      <label>Player ring <select id="pref-marker"><option value="#e4ff59">Lime</option><option value="#ffffff">White</option><option value="#46f6ff">Cyan</option><option value="#ff658a">Coral</option></select></label>
+      <h2>On screen</h2>
+      <label>Subtitle size <output id="sizeValue"></output><input type="range" id="pref-captionsSize" min="12" max="24"></label>
+      <div class="toggles">
+        <label><input type="checkbox" id="pref-map"> Mini-map</label>
+        <label><input type="checkbox" id="pref-tags"> Player names</label>
+        <label><input type="checkbox" id="pref-hints"> Control hints</label>
+        <label><input type="checkbox" id="pref-motion"> Shake and confetti</label>
+        <label><input type="checkbox" id="pref-pointer"> Mouse aim</label>
+      </div>
+      <div class="btnRow"><button>Done</button><button class="ghost" id="resetPrefs" type="button">Restore defaults</button></div>
+    </form>
+  </dialog>
   <div id="drillMenu" class="overlay hidden">
     <div class="card" style="max-width:540px">
       <h1>Set pieces</h1>

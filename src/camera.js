@@ -24,9 +24,9 @@ export class GameCamera {
     this.mode = this.mode === 'broadcast' ? 'wide' : this.mode === 'wide' ? 'fp' : 'broadcast';
   }
 
-  shake(amp = 0.45) { this.shakeT = 0.55; this.shakeAmp = amp; }
+  shake(amp = 0.45) { if (this.motion===false) return; this.shakeT = 0.55; this.shakeAmp = amp; }
 
-  punch() { this.punchT = 0.8; } // brief zoom-in for skill drama
+  punch() { if (this.motion===false) return; this.punchT = 0.8; } // brief zoom-in for skill drama
 
   snap(ball) {
     const f = frame();

@@ -9,6 +9,7 @@ const errors = [];
 const player = async () => {
   const page = await browser.newPage({ viewport:{ width:800,height:540 } });
   page.on('pageerror', err => { console.error(err.message); errors.push(err.message); });
+  if (process.env.FAST) await page.addInitScript(()=>localStorage.setItem('studs-up.preferences.v1','{"quality":"fast"}'));
   await page.addInitScript(endpoint => {
     if (endpoint) window.BHATBALL_ROOMS = endpoint;
     const Base = WebSocket;

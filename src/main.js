@@ -1,3 +1,4 @@
+import { prefs, wirePreferences } from './preferences.js';
 import { AimGuide } from './aim-guide.js';
 import { restartInfo, isDelivery } from './restarts.js';
 import { Hosted } from './hosted.js';
@@ -52,6 +53,15 @@ addEventListener('resize', () => {
 });
 
 function makeComposer(scene, preset) {
+  function reduce() {
+    renderer.shadowMap.enabled = false;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1));
+  }
+  const direct = () => renderer.render(scene,camera);
+  if (prefs.quality==='fast') {
+    reduce();
+    return {render:direct, setSize() {}};
+  }
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(
@@ -59,9 +69,32 @@ function makeComposer(scene, preset) {
     preset.floodlights ? 0.35 : 0.12, 0.48, 0.9,
   ));
   composer.addPass(new OutputPass());
+  // Exclude shader warm-up. On a slow GPU drop postprocessing and shadow
+  // passes once for this match, without changing physics or network cadence.
+  if (prefs.quality==='auto') {
+    const render = composer.render.bind(composer);
+    let start, count=0;
+    composer.render = () => {
+      const now=performance.now();
+      if (count===5) start=now;
+      if (++count>=25 && document.visibilityState==='visible') {
+        if (now-start>900) {
+          reduce();
+          for (const pass of composer.passes) pass.dispose?.();
+          composer.dispose();
+          composer.render=direct;
+          composer.setSize=()=>{};
+          return direct();
+        }
+        count=5;
+      }
+      render();
+    };
+  }
   return composer;
 }
 
+wirePreferences();
 const input = new Input();
 const audio = new AudioEngine();
 const booth = new Booth(audio);
@@ -97,7 +130,7 @@ const aimRaycaster = new THREE.Raycaster();
 const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const aimVec = new THREE.Vector3();
 function updateAim() {
-  if (!input.mouse.active) return;
+  if (!prefs.pointer || !input.mouse.active) { input.aim=null; return; }
   aimRaycaster.setFromCamera(input.mouse, camera);
   if (aimRaycaster.ray.intersectPlane(aimPlane, aimVec)) {
     input.aim = { x: aimVec.x, z: aimVec.z };
@@ -210,6 +243,15 @@ const sel = {
   ball: currentBallId(),
 };
 
+try {
+  const saved = JSON.parse(localStorage.getItem('studs-up.match'));
+  if (saved && TEAMS[saved.teamA] && (saved.teamB==='random' || TEAMS[saved.teamB])
+    && STADIUMS.some(s=>s.id===saved.stadium) && Object.hasOwn(DIFFICULTY,saved.diff)
+    && [5,10,15].includes(saved.len)) {
+    for (const k of ['teamA','teamB','stadium','diff','len']) sel[k]=saved[k];
+  }
+} catch { /* first game or legacy settings */ }
+
 const chipHTML = (t) => `${flagHTML(t.code)}${t.code}`;
 
 function buildChips(container, items, render, onPick) {
@@ -296,6 +338,8 @@ function teamStyleBlurb(i) {
 }
 
 function refresh() {
+  const {teamA,teamB,stadium,diff,len}=sel;
+  try { localStorage.setItem('studs-up.match',JSON.stringify({teamA,teamB,stadium,diff,len})); } catch {}
   [...$('gridA').children].forEach((el, i) => el.classList.toggle('sel', i === sel.teamA));
   [...$('gridB').children].forEach((el, i) =>
     el.classList.toggle('sel', sel.teamB === 'random' ? i === 0 : i - 1 === sel.teamB));
@@ -393,10 +437,15 @@ function drawMinimapPts(aPts, bPts, ball, colA, colB, me) {
 
 function buildScene(stadiumId) {
   const preset = STADIUMS.find((s) => s.id === stadiumId) ?? STADIUMS[0];
+  renderer.shadowMap.enabled = prefs.quality!=='fast';
+  renderer.setPixelRatio(Math.min(devicePixelRatio,prefs.quality==='full'?2:1.5));
   const scene = new THREE.Scene();
-  const sfx = buildStadium(scene, preset);
+  const sfx = buildStadium(scene, preset, prefs.stripes);
   const confetti = new Confetti(scene);
   const cam = new GameCamera(camera);
+  cam.mode=prefs.angle;
+  cam.zoom=prefs.distance/100;
+  cam.motion=prefs.motion;
   const reticle = makeReticle(scene);
   const passRing = makePassRing(scene);
   return { scene, guide:new AimGuide(scene), sfx, confetti, cam, reticle, passRing, composer: makeComposer(scene, preset), preset };
@@ -577,7 +626,7 @@ function startHostedMatch(cfg) {
       coach: (msg) => coachToast(msg),
       evt: (t,d) => booth.evt(t,d),
       onGoal: (scorer, x, z, toucher) => {
-        base.confetti.burst(x, z);
+        if (prefs.motion) base.confetti.burst(x, z);
         base.sfx.goal(x);
         base.cam.shake();
         audio.roar();
@@ -616,6 +665,7 @@ function startHostedMatch(cfg) {
       },
     },
   });
+  match.marker.material.color.set(prefs.marker);
   match.setFirstKicker(match.teamA);
   if (sel.neural && TRAINED_NET) {
     match.teamA.policyNet = TRAINED_NET;
@@ -692,7 +742,7 @@ function resetDrill(kind) {
   for (const team of [m.teamA,m.teamB]) for (const p of team.players) p.pos.copy(p.target);
   m.setPiece.t = m.setPiece.readyT;
   game.guide.target=null;
-  game.cam.mode='broadcast';
+  game.cam.mode=prefs.angle;
   $('drillHint').classList.remove('hidden');
 }
 function startDrill(kind) {
@@ -784,7 +834,7 @@ $('btnWCPlay').onclick = () => {
         if (unlock) ft += `  ·  ${unlock}`;
       }
       showBanner(ft, 2600);
-      if (won) { game.confetti.burst(0, 0); audio.roar(); }
+      if (won) { if (prefs.motion) game.confetti.burst(0, 0); audio.roar(); }
       setTimeout(() => {
         game = null;
         $('hud').classList.add('hidden');
@@ -1946,6 +1996,7 @@ function handleCast(d) {
       setField(clientFixture.mode);
       const base = buildScene(d.stadium);
       clientView = new NetView(base.scene, clientFixture.aDef, clientFixture.bDef, clientFixture.mode, String(myId), d.ball);
+      clientView.marker.material.color.set(prefs.marker);
       game = { kind: 'client', ...base, view: clientView, sendT: 0, tabOpen: false, slow: -1, paused: false };
       setScoreboard(clientFixture.aDef.code, clientFixture.bDef.code);
       $('lobby').classList.add('hidden');
@@ -1976,7 +2027,7 @@ function handleCast(d) {
     case 'banner': showBanner(d.text, d.ms); break;
     case 'goal':
       if (game?.kind === 'client') {
-        game.confetti.burst(d.x, d.z);
+        if (prefs.motion) game.confetti.burst(d.x, d.z);
         game.sfx.goal(d.x);
         game.cam.shake();
         audio.roar();
@@ -2040,6 +2091,10 @@ function frame(now) {
   last = now;
 
   const events = input.takeEvents();
+  if (game && !game.namesApplied) {
+    game.scene.traverse(o=>{if(o.name==='nameplate') o.visible=prefs.tags;});
+    game.namesApplied=true;
+  }
   if (!game) $('restart').classList.add('hidden');
   // Replay Theater takes over the canvas when active (no live game running).
   if (theater) {

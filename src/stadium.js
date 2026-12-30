@@ -38,7 +38,7 @@ const matte = (c, extra = {}) => new THREE.MeshStandardMaterial({
 // apron of grass beyond the lines, matches the pitch plane in buildStadium
 export const PITCH_PAD = { x: 7.5, z: 8 };
 
-function pitchTexture(preset) {
+function pitchTexture(preset, pattern) {
   const { halfL, halfW, goalHalf, boxL, boxHalfW, penSpot, sixL, circleR } = FIELD;
   const PXM = 22; // px per meter
   const W = (halfL + PITCH_PAD.x) * 2 * PXM, H = (halfW + PITCH_PAD.z) * 2 * PXM;
@@ -54,9 +54,14 @@ function pitchTexture(preset) {
   ctx.fillStyle = preset.grassB;
   const stripeW = (halfL * 2) / 10;
   for (let i = 0; i < 10; i++) {
-    if (i % 2 === 0) ctx.fillRect(mx(-halfL + i * stripeW), 0, stripeW * PXM, H);
+    if (pattern!=='solid' && i % 2 === 0) ctx.fillRect(mx(-halfL + i * stripeW), 0, stripeW * PXM, H);
   }
 
+  if (pattern==='checks') {
+    ctx.fillStyle='#defab218';
+    const h=halfW*PXM/4;
+    for(let i=0;i<8;i+=2) ctx.fillRect(0,mz(-halfW)+i*h,W,h);
+  }
   // Bake the grass grain and broad pools of light once, off the frame loop.
   const wash = ctx.createRadialGradient(W*.5,H*.46,H*.08,W*.5,H*.46,W*.58);
   wash.addColorStop(0,'#edff9421');
@@ -410,7 +415,7 @@ function buildStars(scene) {
   scene.add(pts);
 }
 
-export function buildStadium(scene, preset) {
+export function buildStadium(scene, preset, pattern='classic') {
   scene.background = new THREE.Color(preset.sky);
   scene.fog = new THREE.Fog(preset.fog, 72, 214);
 
@@ -434,7 +439,7 @@ export function buildStadium(scene, preset) {
   // pitch
   const pitch = new THREE.Mesh(
     new THREE.PlaneGeometry((FIELD.halfL + PITCH_PAD.x) * 2, (FIELD.halfW + PITCH_PAD.z) * 2),
-    new THREE.MeshStandardMaterial({ map: pitchTexture(preset), roughness: 1, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ map: pitchTexture(preset, pattern), roughness: 1, metalness: 0 }),
   );
   pitch.rotation.x = -Math.PI / 2;
   pitch.receiveShadow = true;

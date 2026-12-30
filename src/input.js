@@ -20,7 +20,7 @@ export class Input {
     // never swallow keystrokes aimed at text fields (lobby name/room-code inputs)
     const typing = (e) => {
       const t = e.target;
-      return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.closest?.('dialog') || t.isContentEditable);
     };
     addEventListener('keydown', (e) => {
       if (typing(e)) return;
