@@ -38,6 +38,18 @@ try {
   await g.waitForFunction(() => window.pp.game.view.buf.length >= 6);
   console.log(await g.evaluate(() => [document.querySelector('#netPill').textContent,
     Math.round(window.pp.game.view.delay.seconds*1000)+'ms interpolation']));
+  await h.evaluate(() => {
+    const m=window.pp.game.match;
+    m.enterSetPiece('corner',m.teamB,-52.3,-33.8);
+  });
+  await g.waitForFunction(()=>window.pp.game?.guide.line.visible);
+  await g.waitForSelector('#restart:visible');
+  await g.keyboard.down('Space');
+  await g.waitForTimeout(680);
+  await g.keyboard.up('Space');
+  await h.waitForFunction(()=>window.pp.game.match.state==='PLAY');
+  await g.waitForFunction(()=>!window.pp.game.guide.line.visible);
+  console.log('Guest corner delivered and preview cleared.');
   assert.deepEqual(errors,[]);
   console.log('Online match and live seat recovery passed.');
 } finally { await browser.close(); }

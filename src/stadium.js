@@ -6,7 +6,7 @@ export const STADIUMS = [
     id: 'day', name: 'Meadow Day', desc: 'Soft blue sky · warm sun · indigo stands',
     sky: '#81c9fa', fog: '#c9e4f0', ground: '#508363',
     grassA: '#348759', grassB: '#469862', line: '#fbfaf5',
-    hemiSky: '#dff0fa', hemiGround: '#508363', hemiInt: 0.75,
+    hemiSky: '#dff0fa', hemiGround: '#508363', hemiInt: 0.97,
     sun: { color: '#fff3dd', int: 1.6, pos: [60, 90, 45] },
     stand: '#efe6d8', roof: '#f7f2e9', floodlights: false, clouds: true,
     crowd: ['#f2cfc4', '#ec536d', '#ffbc57', '#30b5b1', '#6248c4', '#f5f0e8'],
@@ -63,18 +63,17 @@ function pitchTexture(preset) {
   wash.addColorStop(1,'#10144460');
   ctx.fillStyle = wash;
   ctx.fillRect(0,0,W,H);
-  for (let i=0; i<80000; i++) {
-    ctx.fillStyle = i%2 ? '#ecff9221' : '#0b20411c';
+  for (let i=0; i<64000; i++) {
+    ctx.fillStyle = i%2 ? '#ecff9214' : '#0b204111';
     ctx.fillRect(Math.random()*W,Math.random()*H,1+Math.random()*3,1+Math.random()*2);
   }
-  ctx.fillStyle = '#20204738';
-  for (let j=0;j<9;j++) for (let x=0;x<W;x+=12) {
-    const y = mz(-halfW) - 12 - 13*j;
-    ctx.beginPath();
-    ctx.arc(x,y,0.6+j*0.5,0,Math.PI*2);
-    ctx.arc(x,H-y,0.6+j*0.5,0,Math.PI*2);
-    ctx.fill();
-  }
+  // Warm afternoon light grades into cool shade across the far stand.
+  const light = ctx.createLinearGradient(W*.28,0,W*.61,H);
+  light.addColorStop(0,'#24356c48');
+  light.addColorStop(.48,preset.floodlights ? '#70f1ff0a' : '#fff18910');
+  light.addColorStop(1,preset.sunDisc ? '#ff914030' : '#00b89a12');
+  ctx.fillStyle=light;
+  ctx.fillRect(0,0,W,H);
   ctx.strokeStyle = preset.line;
   ctx.lineWidth = 0.17 * PXM;
   const rect = (x1, z1, x2, z2) => ctx.strokeRect(mx(x1), mz(z1), (x2 - x1) * PXM, (z2 - z1) * PXM);
@@ -146,7 +145,7 @@ function buildAdBoards(scene, preset) {
   ctx.fillStyle = '#eaff71';
   ctx.font = '900 40px -apple-system, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('///   STUDS UP   ///', 256, 34);
+  ctx.fillText('S T U D S   U P', 256, 34);
   const adTex = new THREE.CanvasTexture(cv);
   adTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -562,7 +561,7 @@ export class BallTrail {
   }
 
   update(ball, dt) {
-    const active = ball.isShot && (ball.spin.lengthSq() > 12 || ball.speed() > 26) && !ball.owner && !ball.heldBy;
+    const active = ball.isShot && (ball.spin.lengthSq() > 12) && !ball.owner && !ball.heldBy;
     const mat = this.line.material;
     if (active) {
       // shift history back, write head

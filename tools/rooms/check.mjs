@@ -47,6 +47,28 @@ try {
   guest.write({t:'cast',d:{k:'fake'}});
   host.write({t:'cast',d:{k:'snap'}});
   assert.equal((await guest.take('cast')).d.k,'snap');
+  // Measure the full route separately from rendering or the inbox poll interval.
+  const samples=[];
+  host.on('message',raw=>{
+    const m=JSON.parse(raw);
+    if(m.t==='ping') host.write({t:'to',id:m.from,d:{k:'pong',ts:m.ts}});
+  });
+  for(let i=0;i<15;i++) {
+    const elapsed=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('No pong')),3000);
+      guest.once('message',raw=>{
+        clearTimeout(timer);
+        const d=JSON.parse(raw).d;
+        assert.equal(d.k,'pong');
+        resolve(performance.now()-d.ts);
+      });
+      guest.write({t:'ping',ts:performance.now()});
+    });
+    await guest.take('cast');
+    samples.push(Math.round(elapsed));
+  }
+  samples.sort((a,b)=>a-b);
+  console.log('15 guest-host-guest samples without rendering (ms)',{min:samples[0],median:samples[7],max:samples.at(-1)});
   host.write({t:'leave'});
   assert.equal((await guest.take('cast')).d.k,'hostleft');
   console.log('Passed admission, roles, team pick, guest and host resume, snapshots and shutdown.');

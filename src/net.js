@@ -1,3 +1,4 @@
+import { restartInfo } from './restarts.js';
 // Client networking: thin wrapper over the room relay, plus the snapshot codec
 // and the RemoteInput adapter the host feeds into Match for a remote player.
 
@@ -123,7 +124,7 @@ export function encodeSnapshot(match) {
   }
   return {
     k: 'snap', seq: match.snapshotSeq = (match.snapshotSeq || 0) + 1,
-    p: players,
+    p: players, restart:restartInfo(match),
     b: [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)],
     sc: [match.scoreA, match.scoreB],
     ck: match.clockText(),

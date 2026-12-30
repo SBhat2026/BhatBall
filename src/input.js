@@ -54,8 +54,8 @@ export class Input {
         this.events.push({ type: 'shoot', power: this.chargePower(), aim: this.aim });
       } else if (e.button === 2 && this.charging.type === 'pass') {
         const held = (performance.now() - this.charging.t0) / 1000;
-        if (held < 0.32) this.events.push({ type: 'pass', aim: this.aim });
-        else this.events.push({ type: 'through', power: Math.min(1, (held - 0.32) / 0.9), loft: held > 1.05, aim: this.aim });
+        if (held < 0.32) this.events.push({ type: 'pass', deliveryPower:this.chargePower(), aim: this.aim });
+        else this.events.push({ type: 'through', deliveryPower:this.chargePower(), power: Math.min(1, (held - 0.32) / 0.9), loft: held > 1.05, aim: this.aim });
       } else return;
       this.charging = null;
     });
@@ -98,8 +98,8 @@ export class Input {
       this.events.push({ type: 'finesse', power: Math.min(0.7, this.chargePower()), aim: this._aimNow() });
     else if (c === 'KeyJ' && this.charging?.type === 'pass') {
       const held = (performance.now() - this.charging.t0) / 1000;
-      if (held < 0.32) this.events.push({ type: 'pass', aim: this._aimNow() });
-      else this.events.push({ type: 'through', power: Math.min(1, (held - 0.32) / 0.9), loft: held > 1.05, aim: this._aimNow() });
+      if (held < 0.32) this.events.push({ type: 'pass', deliveryPower:this.chargePower(), aim: this._aimNow() });
+      else this.events.push({ type: 'through', deliveryPower:this.chargePower(), power: Math.min(1, (held - 0.32) / 0.9), loft: held > 1.05, aim: this._aimNow() });
     } else if (c === 'KeyL' && this.charging?.type === 'chip') {
       this.events.push({ type: 'chip', power: this.chargePower(), aim: this._aimNow() });
     } else return;

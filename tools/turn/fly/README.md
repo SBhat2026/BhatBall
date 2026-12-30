@@ -1,11 +1,10 @@
 # TURN relay on Fly.io (coturn)
 
-This is the live relay that makes BhatBall Online Rooms work on **any** network
-(coffee-shop / school / corporate wifi, cellular, symmetric NAT). STUN alone,
-built into the game, only covers same-wifi and lenient home routers.
+Optional legacy TURN service. Hosted rooms now use tools/rooms. This
+deployment is independent and is no longer included in the web client.
 
 **Deployed app:** `bhatball-turn` · dedicated IPv4 `77.83.142.36` · region `sjc`.
-The game points at it via `window.BHATBALL_ICE` in `index.html`.
+
 
 ## Is the relay actually up?
 
@@ -50,9 +49,7 @@ fly secrets set -a bhatball-turn EXTERNAL_IP=<THE_IPV4> TURN_PASSWORD="$PW" --st
 fly deploy -a bhatball-turn --ha=false
 ```
 
-Then put `<THE_IPV4>` + `$PW` into the `window.BHATBALL_ICE` block in
-`index.html` (both `?transport=udp` and `?transport=tcp` entries) and redeploy
-the site.
+Keep the relay password out of the game and all public files.
 
 ## Rotate the password
 

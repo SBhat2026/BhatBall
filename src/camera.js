@@ -10,7 +10,8 @@ function frame() {
 export class GameCamera {
   constructor(camera) {
     this.camera = camera;
-    this.mode = 'broadcast'; // 'broadcast' | 'fp'
+    this.mode = 'broadcast';
+    this.zoom = 1;
     this.pos = new THREE.Vector3(0, 21, 37);
     this.look = new THREE.Vector3(0, 1, 0);
     this.shakeT = 0;
@@ -20,7 +21,7 @@ export class GameCamera {
   }
 
   toggle() {
-    this.mode = this.mode === 'broadcast' ? 'fp' : 'broadcast';
+    this.mode = this.mode === 'broadcast' ? 'wide' : this.mode === 'wide' ? 'fp' : 'broadcast';
   }
 
   shake(amp = 0.45) { this.shakeT = 0.55; this.shakeAmp = amp; }
@@ -35,26 +36,37 @@ export class GameCamera {
     this.camera.lookAt(this.look);
   }
 
-  // throwSp: near-side throw-in set piece → swing infield to face the thrower
-  update(dt, ball, player, throwSp = null) {
+  update(dt, ball, player, restart = null) {
     const tPos = new THREE.Vector3();
     const tLook = new THREE.Vector3();
+    const f = frame();
+    const view = restart ? restart.kind+Math.sign(restart.z)+Math.sign(restart.x) : this.mode;
+    if (this.view !== view) {
+      this.view = view;
+      this.transition = {
+        t:0, length:restart ? .88 : .7, pos:this.pos.clone(), look:this.look.clone(), fov:this.camera.fov,
+      };
+    }
+    let follow = 3.7, tracking = 5.8;
+    if (restart) {
+      // Keep both touchlines oriented like normal play. Center the space
+      // between taker and receivers so the near line stays in frame.
+      const corner = restart.kind === 'corner';
+      const reach = corner ? Math.min(18, FIELD.halfW*.52) : 9;
+      const cx = corner ? restart.x-restart.dir*reach*.62 : restart.x;
+      const cz = restart.z - Math.sign(restart.z)*reach + reach*.24;
+      tLook.set(cx,0,cz);
+      tPos.set(cx,Math.max(18,reach*2.04),cz+Math.max(14,reach*1.35));
+      follow = tracking = 5;
+    } else if (this.mode !== 'fp' || !player) {
+      const wide = this.mode === 'wide';
+      const dist = this.zoom * (wide ? 1.16 : .78);
+      const px = clamp(ball.pos.x*.94,-f.xCap,f.xCap);
+      const pz = ball.pos.z*.89;
+      const off = clamp((player?.pos.x ?? ball.pos.x)-ball.pos.x,-6,6)*.14;
+      tPos.set(px+off, f.y*dist*(wide ? 1.45 : 1.07),pz+f.z*dist);
+      tLook.set(ball.pos.x*.95+off,1.05+Math.min(1.5,ball.pos.y*.22),pz);
 
-    if (this.mode === 'broadcast' && throwSp) {
-      const t = throwSp.taker.pos;
-      const f = frame();
-      tPos.set(clamp(t.x, -f.xCap, f.xCap), 7.5, t.z - (FIELD.halfW * 0.55 + 3));
-      tLook.set(t.x, 1.4, t.z);
-      this.pos.lerp(tPos, damp(2.6, dt));
-      this.look.lerp(tLook, damp(3.6, dt));
-    } else if (this.mode === 'broadcast') {
-      const f = frame();
-      // near-side action: rise and tilt down so play by the close touchline stays framed
-      const nearK = clamp((ball.pos.z / FIELD.halfW - 0.3) / 0.7, 0, 1);
-      tPos.set(clamp(ball.pos.x * 0.85, -f.xCap, f.xCap), f.y + nearK * 5, f.z + nearK * 2.5);
-      tLook.set(ball.pos.x * 0.9, 2.4 - nearK * 1.7, ball.pos.z * (0.5 + nearK * 0.35));
-      this.pos.lerp(tPos, damp(3.2, dt));
-      this.look.lerp(tLook, damp(4.5, dt));
     } else {
       // first-person: eye at head, gaze blends heading with ball direction
       const h = player.heading;
@@ -65,10 +77,24 @@ export class GameCamera {
       if (dist > 0.5 && dist < 30) gaze.lerp(toBall.normalize(), 0.55).normalize();
       tLook.copy(tPos).addScaledVector(gaze, 12);
       tLook.y = 1.1;
-      this.pos.lerp(tPos, damp(14, dt));
-      this.look.lerp(tLook, damp(9, dt));
+      follow = 14; tracking = 9;
     }
 
+    let fov = restart ? 51 : 45;
+    const blend = this.transition;
+    if (blend) {
+      // Smoothstep starts and finishes with zero zoom velocity. The destination
+      // continues to follow the ball throughout the transition.
+      blend.t = Math.min(1,blend.t + dt/blend.length);
+      const u = blend.t*blend.t*(3-2*blend.t);
+      this.pos.lerpVectors(blend.pos,tPos,u);
+      this.look.lerpVectors(blend.look,tLook,u);
+      fov = blend.fov + (fov-blend.fov)*u;
+      if (blend.t === 1) this.transition = null;
+    } else {
+      this.pos.lerp(tPos,damp(follow,dt));
+      this.look.lerp(tLook,damp(tracking,dt));
+    }
     this.camera.position.copy(this.pos);
 
     if (this.shakeT > 0) {
@@ -78,7 +104,6 @@ export class GameCamera {
       this.camera.position.y += (Math.random() - 0.5) * k;
     }
 
-    let fov = 45;
     if (this.punchT > 0) {
       this.punchT -= dt;
       fov = 45 - 8 * Math.sin(Math.min(1, (0.8 - this.punchT) / 0.8) * Math.PI);

@@ -213,28 +213,25 @@
     transition: opacity .8s; opacity: 1;
   }
   :root { --ink:#191a3a; --accent:#5145df; }
-  .overlay {
-    background: radial-gradient(circle,#393967 1px,transparent 1.6px) 0 0/8px 8px,
-      linear-gradient(116deg,#191939 18%,#4031a2 18% 22%,#ff636b 22% 23%,#272358 23% 80%,#5345c7 80%);
-  }
-  .card { border:3px solid var(--ink); border-radius:16px; box-shadow:6px 7px 0 #101329; }
-  #menu .card { padding:22px 26px 0; background:#fffcf4; max-width:944px; }
-  #menu h1 { color:#25204e; font:italic 1000 46px/1 'Arial Black',system-ui,sans-serif; letter-spacing:-3px; }
-  #menu h1 em { display:inline-block; color:#eeff6a; background:#29205b; padding:0 13px 4px 6px; transform:skew(-10deg) rotate(-3deg); box-shadow:4px 3px #ff626d; }
+  .overlay { background:radial-gradient(ellipse at 0 15%,#bf667d90,transparent 58%),radial-gradient(ellipse at 94% 84%,#359d9f99,transparent 56%),linear-gradient(145deg,#40386b,#132c4b); }
+  .card { border-radius:20px; box-shadow:0 24px 90px #0b143847; }
+  #menu .card { padding:22px 26px 0; background:#fbfbff; max-width:944px; }
+  #menu h1 { color:#202146; font:italic 1000 42px/1.1 'Arial Black',system-ui,sans-serif; letter-spacing:-2px; }
+  #menu h1 em { color:#5351cf; }
   #menu h1+.sub { margin:6px 0 12px; }
   h2, .sub, .miniCard span {color:#535674}
   h2 {margin:12px 0 6px; font-weight:850; font-size:12px}
   .chip, .miniCard {border-radius:9px; background:white; border-color:#e0e1ee}
   .chip {padding:5px 10px;}
   .chip.sel,.miniCard.sel {background:#e8e5ff; color:#23156d}
-  #menu .btnRow { position:sticky; bottom:0; z-index:1; padding:12px 0 16px; background:#fffcf4; margin-top:10px; border-top:2px solid #25204e; gap:6px; }
+  #menu .btnRow { position:sticky; bottom:0; z-index:1; padding:12px 0 16px; background:#fbfbff; margin-top:10px; border-top:2px solid #25204e; gap:6px; }
   button { background:#5242cf; box-shadow:0 3px #211d46; border-radius:9px; padding:12px 16px; }
   #btnStart,#btnHost.ready { background:#dcf852; color:#151338; border:2px solid #151338; box-shadow:2px 3px #151338; font-weight:900; }
   button.ghost { background:#eeedf7 }
-  #scoreboard { color:white; background:#171837ed; border-radius:8px; padding:6px 14px; font-size:17px; gap:10px; box-shadow:3px 4px 0 #ff546d; }
+  #scoreboard { color:white; background:#171837ed; border-radius:8px; padding:6px 14px; font-size:17px; gap:10px; box-shadow:0 4px 22px #15184044; }
   #score { background:#e1fb5b; color:#141635; padding:4px 12px; transform:skew(-7deg); }
   #clock {color:#c9cbff;}
-  #banner {color:#fbff9f; font-style:italic; -webkit-text-fill-color:currentColor; background:none; text-shadow:3px 3px #191536,5px 5px #ff546d; font-size:clamp(22px,3vw,42px); }
+  #banner {color:#ffffff; font-style:italic; -webkit-text-fill-color:currentColor; background:none; text-shadow:0 3px 12px #191536aa; font-size:clamp(22px,3vw,42px); }
   #powerwrap {bottom:104px; background:#171837c9; border:1px solid #191536; height:16px}
   #powerwrap.shooting:after {content:''; position:absolute; left:74%; width:16%; top:0; bottom:0; background:#dcff5388; border-inline:2px solid #daff4c;}
   #powerbar {background:#ff7059}
@@ -243,6 +240,8 @@
   #ticker { background:#171837ef; border-radius:6px; border-left:4px solid #e4ff64; max-width:min(580px,54vw); }
   #ticker b { color:#e4ff64 }
   @media(max-width:950px){#minimap{width:145px;height:auto}#ticker{bottom:135px}#hint{font-size:10px}#netPill{top:75px}}
+  #restart { position:absolute; top:78px; left:18px; width:200px; max-width:26vw; line-height:1.6; font-size:13px; font-weight:650; color:white; background:#152238e8; border-radius:9px; padding:10px 15px; }
+  #hud:has(#restart:not(.hidden)) #banner {display:none}
 </style>
 </head>
 <body>
@@ -269,6 +268,8 @@
       <span id="codeB">—</span><span class="sw" id="swB"></span>
       <span id="clock">0'</span>
     </div>
+    <div id="drillHint" class="hidden" style="position:absolute;top:18px;left:18px;background:#151d39dc;color:white;padding:8px;font-size:12px;border-radius:6px">R repeat · T swap · Esc exit</div>
+    <div id="restart" class="hidden"></div>
     <div id="banner"></div>
     <div id="replayChip" class="hidden" style="position:absolute;top:70px;right:26px;font-size:12px;font-weight:800;letter-spacing:2px;color:#fff;background:#4a4f5caa;backdrop-filter:blur(4px);padding:7px 14px;border-radius:10px;">
       ▶ REPLAY &nbsp;<span style="font-weight:600;color:#d5dae4;">Enter to skip</span>
@@ -291,7 +292,7 @@
       <div><kbd>Q</kbd> rainbow flick &nbsp; <kbd>E</kbd> bicycle kick (ball in air)</div>
       <div><kbd>B</kbd> header — leap and nod an airborne ball (aim with the mouse): bury crosses, settle lobs, clear danger</div>
       <div><kbd>K</kbd> slide tackle &nbsp; <kbd>Tab</kbd> switch player</div>
-      <div>Throw-ins: aim with move keys · <kbd>J</kbd> short throw · <kbd>Space/L</kbd> long throw</div>
+      <div>Corners and throws · <kbd>Tab</kbd> choose taker (11v11) · mouse / WASD aim</div>
       <div>Corners: taken by a random striker — if it's you, deliver with <kbd>🖱 Right</kbd>/<kbd>J</kbd>/<kbd>L</kbd> aimed by mouse</div>
       <div><kbd>Enter</kbd> skip goal replay</div>
       <div><kbd>C</kbd> camera &nbsp; <kbd>H</kbd> this panel &nbsp; <kbd>P/Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</div>
@@ -323,6 +324,7 @@
         <button class="ghost" id="btnResume" style="display:none">▶ Resume saved match</button>
         <button class="ghost" id="btnWC">🏆 World Cup</button>
         <button class="ghost" id="btnLAN">🌐 Online Room</button>
+        <button class="ghost" id="btnPractice">Set pieces</button>
         <button class="ghost" id="btnProfile">👤 Profile</button>
         <button class="ghost" id="btnTheater">🎬 Theater</button>
       </div>
@@ -391,6 +393,14 @@
     </div>
   </div>
 
+  <div id="drillMenu" class="overlay hidden">
+    <div class="card" style="max-width:540px">
+      <h1>Set pieces</h1>
+      <p style="margin-top:12px">Choose your taker with Tab. Aim with the mouse or WASD. Hold Space to extend the arc and release to deliver.</p>
+      <p style="margin-top:12px">Press R to repeat, T to swap drills or Esc to leave.</p>
+      <div class="btnRow"><button id="cornerDrill">Corner</button><button id="throwDrill">Throw-in</button><button class="ghost" id="drillBack">Back</button></div>
+    </div>
+  </div>
   <div id="lobby" class="overlay hidden">
     <div class="card" style="max-width:640px;">
       <h1 style="font-size:26px;">🌐 Online Room</h1>

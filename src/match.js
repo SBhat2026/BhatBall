@@ -1,3 +1,4 @@
+import { delivery, isDelivery, restartInfo } from './restarts.js';
 import { gateAhead, strikeType } from './skills.js';
 import * as THREE from 'three';
 import { FIELD, BALL, PLAYER, DIFFICULTY, MATE_DIFF, clamp, damp, rand } from './config.js';
@@ -162,6 +163,23 @@ export class Match {
     if (this.sizeKey !== '11') return false;
     const side = this.seatSide[key] ?? (key === 'H' ? 'A' : null);
     if (!side) return false;
+    const sp = this.setPiece;
+    if (isDelivery(sp) && sp.taker.seatKey === key && sp.taker.idx !== idx) {
+      const prev = sp.taker;
+      if (!this._setHuman(key,side,idx)) return false;
+      const next = this.seats[key];
+      for (const k of ['pos','target','heading']) {
+        const temp = prev[k].clone();
+        prev[k].copy(next[k]);
+        next[k].copy(temp);
+      }
+      next.vel.set(0,0,0);
+      prev.rig.holdBall=false;
+      next.rig.holdBall=sp.kind==='throwin';
+      sp.taker=next;
+      this.hooks.evt?.('setpiece',{team:sp.team,kind:sp.kind,p:next});
+      return true;
+    }
     const ok = this._setHuman(key, side, idx);
     if (ok) this.hooks.sfx?.('switch');
     return ok;
@@ -264,7 +282,7 @@ export class Match {
     // taker: nearest human seat on this team, else closest outfielder (GK for goal kicks)
     let taker = null;
     if (kind === 'goalkick') taker = team.players[0];
-    else if (kind === 'corner') {
+    else if (kind === 'corner' && !this.humanOnSide(team.key)) {
       // corners are taken by one of the team's three strikers (front line), picked
       // at random — if that striker happens to be the user's player, they take it.
       const fwds = team.players
@@ -292,7 +310,7 @@ export class Match {
     // a second whistle and only from that moment can ANYONE (AI or human) kick
     const readyT = kind === 'penalty' ? 2.6 : kind === 'corner' ? 2.2 : 1.4;
     this.setPiece = {
-      kind, team, taker, t: 0, ready: false, readyT,
+      kind, team, taker, x, z, t: 0, ready: false, readyT,
       whistled: kind !== 'penalty' && kind !== 'corner',
       aiDelay: rand(0.4, 1.0), // AI composes itself after the whistle, no snap kicks
     };
@@ -308,6 +326,11 @@ export class Match {
       _v.set(Math.sign(-goalX + x) || -team.dir, 0, 0); // step back from goal direction
       taker.target.set(x + _v.x * behind, 0, z + (kind === 'corner' ? -Math.sign(z) * 1.2 : 0));
       taker.heading.set(team.dir, 0, 0);
+    }
+    if (kind === 'corner') {
+      taker.target.set(x+team.dir*.33,0,z+Math.sign(z)*.58);
+      taker.heading.set(-team.dir*.33,0,-Math.sign(z)*.58).normalize();
+      taker.rig.group.rotation.y = Math.atan2(taker.heading.x,taker.heading.z);
     }
     taker.pos.copy(taker.target); // taker jogs over off-camera — snap to spot
     taker.vel.set(0, 0, 0);
@@ -409,11 +432,20 @@ export class Match {
       t.heading.set(0, 0, -Math.sign(t.pos.z) || 1);
       t.rig.group.rotation.y = Math.atan2(t.heading.x, t.heading.z);
       t.rig.holdBall = true;
-      this.ball.pos.set(t.pos.x + t.heading.x * 0.12, 1.82, t.pos.z + t.heading.z * 0.12);
+      this.ball.pos.set(t.pos.x + t.heading.x * 0.12, 1.88, t.pos.z + t.heading.z * 0.12);
       this.ball.vel.set(0, 0, 0);
     }
     this.ball.mesh.position.copy(this.ball.pos);
 
+    const deliverySeat = isDelivery(sp) && sp.taker.seatKey;
+    if (deliverySeat) {
+      const e = events[deliverySeat]?.find(e => ['pass','through','chip','shoot','finesse'].includes(e.type));
+      if (e && !sp.ready) sp.queued = e;
+      if (!sp.ready) return;
+      if (e || sp.queued) return this._deliver(sp,e || sp.queued);
+      if (this.practice || sp.t < 25) return;
+      return this._aiTake(sp);
+    }
     if (!sp.ready) return;
 
     // goal kicks: the GK has no seat — the team's human aims the delivery instead
@@ -427,13 +459,6 @@ export class Match {
     if (seatKey && sp.t < takeBy) {
       const evts = events[seatKey] ?? [];
       const input = inputs[seatKey] ?? IDLE_INPUT;
-      if (sp.kind === 'throwin') {
-        for (const e of evts) {
-          if (e.type === 'pass') this._takeThrow(sp, input, false, e.aim);
-          else if (e.type === 'through' || e.type === 'shoot' || e.type === 'chip') this._takeThrow(sp, input, true, e.aim);
-        }
-        return;
-      }
       // face the play
       sp.taker.heading.set(sp.team.dir, 0, 0);
       for (const e of evts) {
@@ -450,6 +475,24 @@ export class Match {
     } else if (seatKey && sp.t >= takeBy) {
       this._aiTake(sp); // human dawdled — AI takes it for them
     }
+  }
+
+  _deliver(sp, e) {
+    const h = sp.taker;
+    const k = delivery(restartInfo(this),e.aim,e.power ?? 0);
+    this.ball.pos.set(sp.x,k.start,sp.z);
+    h.heading.set(k.vx,0,k.vz).normalize();
+    h.rig.group.rotation.y = Math.atan2(h.heading.x,h.heading.z);
+    h.rig.holdBall = false;
+    if (sp.kind === 'throwin') h.rig.throwT = 0.45;
+    this.kickBall(h,k.vx,k.vy,k.vz,null);
+    let reach = 6;
+    for (const mate of sp.team.players) {
+      if (mate === h || mate.isGK) continue;
+      const d = Math.hypot(mate.pos.x-k.x,mate.pos.z-k.z);
+      if (d < reach) { this.ball.intendedReceiver=mate; reach=d; }
+    }
+    this._resumeFromSetPiece(sp);
   }
 
   // two-handed throw from the line: short to feet, or a long hurl down the wing

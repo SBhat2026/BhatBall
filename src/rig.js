@@ -1,20 +1,8 @@
 import * as THREE from 'three';
 import { PLAYER } from './config.js';
 
-// Low-poly player: hex-cylinder torso, icosphere head, jointed box limbs
-// (hip/knee, shoulder/elbow). Matte pastel materials.
-// Kits can carry a torso pattern (Argentina stripes, Croatia checkers).
-// The whole rig renders at PLAYER.vis scale — proportions untouched.
-
-function inkEdges(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-    float edge = smoothstep(0.08, 0.38, abs(dot(normal, normalize(vViewPosition))));
-    vec3 saturated = mix(vec3(dot(outgoingLight, vec3(0.2126,0.7152,0.0722))), outgoingLight, 1.22);
-    outgoingLight = mix(vec3(0.018,0.012,0.05), max(vec3(0.0),saturated)*1.24, 0.31+0.69*edge);
-    #include <opaque_fragment>
-  `);
-}
-
+// Tapered training kit and articulated football rig. Materials share the
+// stadium lights, with a little ambient fill to keep dark kits readable.
 const HAIR_COLORS = ['#2e2a28', '#4a3826', '#7a5a38', '#c9b18a', '#5a5f6b'];
 const numberTexCache = new Map();
 const kitTexCache = new Map();
@@ -97,77 +85,92 @@ export function buildRig(kit, skinTone, isGK, opts = {}) {
   const canPaint = typeof document !== 'undefined';
 
   const mat = (c) => new THREE.MeshStandardMaterial({
-    color: c, roughness: 0.95, metalness: 0, flatShading: true,
+    color: c, roughness: 0.95, metalness: 0, flatShading: false,
   });
   const g = new THREE.Group();
   const add = (geo, m, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
-    // Ink the grazing edges and lift the lit planes without extra outline draws.
-    if (m.isMeshStandardMaterial) m.onBeforeCompile = inkEdges;
     parent.add(mesh);
     return mesh;
   };
 
   const torsoMat = (!isGK && kit.pat && canPaint)
     ? new THREE.MeshStandardMaterial({
-        map: kitTexture(kit.shirt, kit.pat, kit.pat2), roughness: 0.95, metalness: 0, flatShading: true,
+        map: kitTexture(kit.shirt, kit.pat, kit.pat2), roughness: 0.95, metalness: 0, flatShading: false,
       })
     : mat(shirt);
-  const torso = add(new THREE.CylinderGeometry(0.26, 0.32, 0.68, 6), torsoMat, 0, 1.12, 0);
-  add(new THREE.CylinderGeometry(0.3, 0.3, 0.24, 6), mat(shorts), 0, 0.72, 0);
-  add(new THREE.IcosahedronGeometry(0.22, 1), mat(skinTone), 0, 1.66, 0);
+  const profile = [[.205,-.27],[.195,-.18],[.233,.10],[.245,.18],[.175,.245],[.096,.265]];
+  const jersey = new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),12);
+  jersey.scale(1,1,.68);
+  const torso = add(jersey,torsoMat,0,1.23,0);
+  add(new THREE.CylinderGeometry(.19,.222,.19,12),mat(shorts),0,.91,0).scale.z=.74;
+  add(new THREE.CylinderGeometry(.081,.096,.15,10),mat(skinTone),0,1.51,0);
+  add(new THREE.SphereGeometry(.148,14,10),mat(skinTone),0,1.675,.02).scale.set(.91,1.17,1);
+  const eyes = mat('#33232b');
+  for (const side of [-1,1]) {
+    add(new THREE.SphereGeometry(.014,6,4),eyes,side*.056,1.676,.156).scale.y=1.2;
+  }
+  add(new THREE.TorusGeometry(.106,.014,5,16),mat(sleeve),0,1.485,0).rotation.x=Math.PI/2;
 
   // small chest crest, trim-colored so the kit reads less flat
   if (!isGK) {
     const trim = kit.sleeve !== kit.shirt ? kit.sleeve : (kit.socks ?? kit.shorts);
-    add(new THREE.BoxGeometry(0.075, 0.085, 0.02), mat(trim), 0.12, 1.3, 0.245);
+    add(new THREE.BoxGeometry(0.052, 0.062, 0.012), mat(trim), 0.095, 1.327, 0.146);
   }
 
   // shirt number on the back (rig faces +z, so back is -z); ink flips on dark shirts
   if (opts.number != null && canPaint) {
     const ink = luminance(shirt) > 0.55 ? '#4a4f5c' : '#f2f3f5';
     const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.3, 0.34),
+      new THREE.PlaneGeometry(0.224, 0.244),
       new THREE.MeshBasicMaterial({ map: numberTexture(opts.number, ink), transparent: true }),
     );
-    plate.position.set(0, 1.2, -0.31);
+    plate.position.set(0, 1.255, -0.15);
     plate.rotation.y = Math.PI;
     g.add(plate);
   }
 
-  // hair: polygon caps in a few styles
-  const style = opts.hairStyle ?? Math.floor(Math.random() * 5);
-  const hairC = mat(opts.hairColor ?? HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)]);
-  if (style === 1) add(new THREE.IcosahedronGeometry(0.2, 0), hairC, 0, 1.78, -0.03).scale.set(1.1, 0.55, 1.05); // crop
-  else if (style === 2) add(new THREE.IcosahedronGeometry(0.24, 0), hairC, 0, 1.8, -0.02); // afro
-  else if (style === 3) { // bun
-    add(new THREE.IcosahedronGeometry(0.19, 0), hairC, 0, 1.79, -0.03).scale.set(1.05, 0.5, 1);
-    add(new THREE.IcosahedronGeometry(0.09, 0), hairC, 0, 1.87, -0.16);
-  } else if (style === 4) add(new THREE.BoxGeometry(0.3, 0.12, 0.3), hairC, 0, 1.85, 0); // flat top
-  // style 0: bald
+  // Deterministic silhouettes keep both players' views and replays in sync.
+  const style = opts.hairStyle ?? [...(opts.name || 'Player')].reduce((n,c)=>(n+c.charCodeAt(0))%6,0);
+  const hairC = mat(opts.hairColor ?? HAIR_COLORS[style%HAIR_COLORS.length]);
+  if (style) {
+    const crown=add(new THREE.SphereGeometry(.148,12,7,0,Math.PI*2,0,1.53),hairC,0,1.73,.006);
+    crown.scale.set(style===2 ? 1.2 : .98, [.8,.88,1.27,.92,.69,1.04][style],1.07);
+    crown.rotation.x=-.2;
+    if (style===3) add(new THREE.SphereGeometry(.081,8,6),hairC,0,1.813,-.126);
+    if (style===5) crown.rotation.z=.25;
+  }
 
   // two-segment limb: hip/shoulder pivot + knee/elbow pivot
   const mkLimb = (x, y, w, upLen, loLen, upColor, loColor, footColor) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
     g.add(pivot);
-    add(new THREE.BoxGeometry(w, upLen, w), mat(upColor), 0, -upLen / 2, 0, pivot);
+    const leg = !!footColor;
+    const taper = (r1,r2,h) => new THREE.CylinderGeometry(r1,r2,h,8);
+    add(taper(w*.55,w*.40,upLen+.02),mat(upColor),0,-upLen/2,0,pivot);
+    if (leg) add(taper(.109,.105,.169),mat(shorts),0,-.07,0,pivot);
     const joint = new THREE.Group();
-    joint.position.set(0, -upLen, 0);
+    joint.position.y = -upLen;
     pivot.add(joint);
-    add(new THREE.BoxGeometry(w * 0.92, loLen, w * 0.92), mat(loColor), 0, -loLen / 2, 0, joint);
-    if (footColor) add(new THREE.BoxGeometry(w + 0.03, 0.1, 0.27), mat(footColor), 0, -loLen - 0.04, 0.05, joint);
+    add(taper(w*.445,w*.27,loLen+.02),mat(loColor),0,-loLen/2,0,joint);
+    if (leg) {
+      add(taper(.083,.08,.038),mat(sleeve),0,-.042,0,joint);
+      add(new THREE.SphereGeometry(.092,9,6),mat(footColor),0,-loLen-.019,.049,joint).scale.set(.83,.66,1.62);
+    } else {
+      add(new THREE.SphereGeometry(.054,7,5),mat(isGK?'#eeffcc':skinTone),0,-loLen-.038,0,joint).scale.y=1.32;
+    }
     pivot.joint = joint;
     return pivot;
   };
 
   // legs: skin thigh, sock shin, dark boot · arms: short sleeves (skin forearm), GK long sleeves
-  const legL = mkLimb(-0.14, 0.62, 0.16, 0.3, 0.28, skinTone, socks, '#4a4f5c');
-  const legR = mkLimb(0.14, 0.62, 0.16, 0.3, 0.28, skinTone, socks, '#4a4f5c');
-  const armL = mkLimb(-0.38, 1.4, 0.12, 0.27, 0.23, sleeve, isGK ? sleeve : skinTone);
-  const armR = mkLimb(0.38, 1.4, 0.12, 0.27, 0.23, sleeve, isGK ? sleeve : skinTone);
+  const legL = mkLimb(-0.11, 0.89, 0.18, 0.412, 0.4, skinTone, socks, '#262039');
+  const legR = mkLimb(0.11, 0.89, 0.18, 0.412, 0.4, skinTone, socks, '#262039');
+  const armL = mkLimb(-0.26, 1.403, 0.137, 0.295, 0.27, sleeve, isGK ? sleeve : skinTone);
+  const armR = mkLimb(0.26, 1.403, 0.137, 0.295, 0.27, sleeve, isGK ? sleeve : skinTone);
 
   if (opts.captain) add(new THREE.BoxGeometry(0.15, 0.09, 0.15), mat('#f0c890'), 0, -0.14, 0, armL);
 
@@ -216,10 +219,10 @@ export function setFace(rig, texture) {
   if (!rig?.group || !texture) return;
   if (!rig._face) {
     const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.3, 0.32),
+      new THREE.PlaneGeometry(0.23, 0.26),
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
     );
-    plane.position.set(0, 1.66, 0.205); // head is an r=0.22 icosphere at y=1.66
+    plane.position.set(0, 1.68, 0.17);
     plane.renderOrder = 4;
     rig.group.add(plane);
     rig._face = plane;
@@ -234,6 +237,7 @@ const TAU = Math.PI * 2;
 export function animateRig(rig, speed, dt) {
   const g = rig.group;
   rig.idleT += dt;
+  rig.armL.rotation.z = rig.armR.rotation.z = 0;
 
   // --- bicycle kick: crouch -> backflip strike -> land & recover ---
   if (rig.bicycleT > 0) {

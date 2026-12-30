@@ -10,8 +10,8 @@ const ok = (cond, name) => {
   if (!cond) failures++;
 };
 
-const browser = await chromium.launch();
-const page = await browser.newPage();
+const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']});
+const page = await browser.newPage({viewport:{width:900,height:600}});
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -76,7 +76,7 @@ await page.evaluate(() => {
   m.ball.vel.set(20, 0, 0);
   m.ball.pos.set(52.75, 0.5, 2.5);
 });
-await page.waitForTimeout(3500); // goal + 1.05 sim-sec replay delay (headless runs slow)
+await page.waitForFunction(() => !!window.pp.game?.replay, null, { timeout: 20000 });
 ok(await page.evaluate(() => !!window.pp.game.replay), 'replay: started after goal');
 ok(!(await page.locator('#replayChip').evaluate((el) => el.classList.contains('hidden'))), 'replay: chip visible');
 await page.keyboard.press('Enter');

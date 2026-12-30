@@ -1,4 +1,5 @@
-import { Impact } from './impact.js';
+import { AimGuide } from './aim-guide.js';
+import { restartInfo, isDelivery } from './restarts.js';
 import { Hosted } from './hosted.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -132,7 +133,7 @@ function updateReticle(g) {
       aim = input.aimPoint();
     }
   }
-  g.reticle.visible = !!aim;
+  g.reticle.visible = !!aim && !g.guide.line.visible;
   if (aim) g.reticle.position.set(aim.x, 0, aim.z);
 }
 
@@ -322,6 +323,7 @@ $('btnResume').onclick = () => {
 
 function toMenu() {
   game = null;
+  $('drillHint').classList.add('hidden');
   booth.detach();
   $('hud').classList.add('hidden');
   $('pauseMenu').classList.add('hidden');
@@ -397,7 +399,7 @@ function buildScene(stadiumId) {
   const cam = new GameCamera(camera);
   const reticle = makeReticle(scene);
   const passRing = makePassRing(scene);
-  return { scene, impact:new Impact(scene), sfx, confetti, cam, reticle, passRing, composer: makeComposer(scene, preset), preset };
+  return { scene, guide:new AimGuide(scene), sfx, confetti, cam, reticle, passRing, composer: makeComposer(scene, preset), preset };
 }
 
 // --- goal replays (single-player): goal cam → player cam → cinematic ---------
@@ -573,14 +575,7 @@ function startHostedMatch(cfg) {
     hooks: {
       banner: (text, ms) => { showBanner(text, ms); castAll({ k: 'banner', text, ms }); },
       coach: (msg) => coachToast(msg),
-      evt: (t, d) => {
-        booth.evt(t, d);
-        if (t === 'skill' || (t === 'shot' && ['drive','volley','bicycle'].includes(d.kind))) {
-          const {x,y,z} = match.ball.pos;
-          base.impact.burst(x,y,z);
-          castAll({ k:'impact', x,y,z });
-        }
-      },
+      evt: (t,d) => booth.evt(t,d),
       onGoal: (scorer, x, z, toucher) => {
         base.confetti.burst(x, z);
         base.sfx.goal(x);
@@ -599,7 +594,7 @@ function startHostedMatch(cfg) {
         };
         // save to Replay Theater — SP AND host both have the live tape (this is
         // what finally gives online matches saved replays)
-        if (g.rec?.frames?.length >= 45) {
+        if (!g.drill && g.rec?.frames?.length >= 45) {
           try {
             saveReplay({
               aDef: match.teamA.def, bDef: match.teamB.def,
@@ -611,7 +606,7 @@ function startHostedMatch(cfg) {
           } catch { /* storage full — skip silently */ }
         }
         // single-player: queue a multi-angle in-match replay once the net stops
-        if (!cfg.lan) { g.replayMeta = meta; g.replayIn = 1.05; }
+        if (!cfg.lan && !g.drill) { g.replayMeta = meta; g.replayIn = 1.05; }
       },
       onBicycle: () => { g.slow = 0.45; base.cam.punch(); castAll({ k: 'sfx', n: 'kick', a: 1 }); },
       onFullTime: () => cfg.onEnd(match),
@@ -680,6 +675,41 @@ function startSP(restore = null, sizeKey = '11') {
     },
   });
 }
+
+// Set-piece practice reuses the match engine without writing career results.
+function resetDrill(kind) {
+  const m = game.match;
+  game.drill = kind;
+  m.practice = true;
+  booth.lastKeyAt = -Infinity;
+  game.paused = false;
+  game.replayIn = null;
+  m.elapsed = m.scoreA = m.scoreB = 0;
+  m.pendingStrike = null;
+  m.setPiece = null;
+  m.kickoff(m.teamA);
+  m.enterSetPiece(kind,m.teamA,kind==='corner' ? FIELD.halfL : 12, FIELD.halfW);
+  for (const team of [m.teamA,m.teamB]) for (const p of team.players) p.pos.copy(p.target);
+  m.setPiece.t = m.setPiece.readyT;
+  game.guide.target=null;
+  game.cam.mode='broadcast';
+  $('drillHint').classList.remove('hidden');
+}
+function startDrill(kind) {
+  $('drillMenu').classList.add('hidden');
+  startSP();
+  game.cfg.onEnd = () => resetDrill(game.drill);
+  resetDrill(kind);
+}
+$('btnPractice').onclick = () => $('drillMenu').classList.remove('hidden');
+$('drillBack').onclick = () => $('drillMenu').classList.add('hidden');
+$('cornerDrill').onclick = () => startDrill('corner');
+$('throwDrill').onclick = () => startDrill('throwin');
+addEventListener('keydown', e => {
+  if (!game?.drill || e.repeat || game.tabOpen) return;
+  if (e.code==='KeyR') resetDrill(game.drill);
+  if (e.code==='KeyT') resetDrill(game.drill==='corner' ? 'throwin' : 'corner');
+});
 
 // --- World Cup mode ------------------------------------------------------------
 
@@ -775,7 +805,7 @@ function togglePause(force) {
 }
 $('btnResumePlay').onclick = () => togglePause(false);
 $('btnSaveQuit').onclick = () => {
-  if (game?.match) {
+  if (game?.match && !game.drill) {
     localStorage.setItem('pp-save', JSON.stringify({ ...game.match.serialize(), stadium: game.cfg.stadiumId }));
   }
   toMenu();
@@ -1966,7 +1996,6 @@ function handleCast(d) {
         }
       }
       break;
-    case 'impact': game?.impact?.burst(d.x,d.y,d.z); break;
     case 'sfx': audio.event(d.n, d.a); break;
     case 'end':
       showBanner(d.text, 3000);
@@ -2011,6 +2040,7 @@ function frame(now) {
   last = now;
 
   const events = input.takeEvents();
+  if (!game) $('restart').classList.add('hidden');
   // Replay Theater takes over the canvas when active (no live game running).
   if (theater) {
     for (const e of events) if (e.type === 'pause' || e.type === 'skip') { exitTheater(); return; }
@@ -2018,7 +2048,6 @@ function frame(now) {
     return;
   }
   if (!game) return;
-  game.impact.update();
   updateAim();
 
   const gameplay = [];
@@ -2031,10 +2060,13 @@ function frame(now) {
     else if (e.type === 'pause') {
       if (game.replay) endReplay(game);
       else if (game.tabOpen) closeTabMenu();
+      else if (game.drill) { toMenu(); return; }
       else togglePause();
     } else gameplay.push(e);
   }
 
+  const restart = game.kind === 'client' ? game.view.snap?.restart : restartInfo(game.match);
+  game.guide.update(restart,game.kind === 'client' ? String(myId) : 'H',input,gameplay,dt);
   if (game.kind === 'client') {
     // send my input to the host at ~30Hz
     if (clientSide && net) {
@@ -2046,18 +2078,18 @@ function frame(now) {
     }
     updateReticle(game);
     // feed local intent so the view can client-side-predict my own avatar
-    const intent = clientSide ? { dir: input.moveDir(), close:input.closeControl(), sprint: input.sprinting() } : null;
+    const intent = clientSide && !restart ? { dir: input.moveDir(), close:input.closeControl(), sprint: input.sprinting() } : null;
     game.view.update(dt, intent);
     game.confetti.update(dt);
     game.sfx.update(dt);
-    game.cam.update(dt, game.view.ballProxy, game.view.playerProxy);
+    game.cam.update(dt, game.view.ballProxy, game.view.playerProxy, restart);
     const md = game.view.minimapData();
     drawMinimapPts(md.a, md.b, md.ball, clientFixture.kits.a.shirt, clientFixture.kits.b.shirt,
       clientSide ? game.view.playerProxy.pos : null);
     $('playerChip').textContent = game.view.myName() ?? '';
     updateStaminaBar(clientSide ? game.view.mySta() : null, false);
     const charging = input.charging;
-    $('powerwrap').classList.toggle('shooting', charging?.type === 'shoot');
+    $('powerwrap').classList.toggle('shooting', !restart && charging?.type === 'shoot');
     $('powerwrap').style.opacity = charging ? 1 : 0;
     if (charging) $('powerbar').style.width = `${input.chargePower() * 100}%`;
     game.composer.render();
@@ -2133,9 +2165,9 @@ function frame(now) {
     game.sfx.update(simDt);
     game.trail.update(game.match.ball, simDt);
     const hero = game.match.seats.H ?? game.match.teamA.players[game.match.teamA.kickerIdx];
-    // near-side throw-ins: cut to an infield angle facing the thrower, then back
+    // Host and spectators use the same framing as the taker., then back
     const spNow = game.match.setPiece;
-    const throwSp = spNow?.kind === 'throwin' && spNow.taker.pos.z > 0 ? spNow : null;
+    const throwSp = isDelivery(spNow) ? restartInfo(game.match) : null;
     game.cam.update(dt, game.match.ball, hero, throwSp);
 
     // cast snapshots at 30Hz, retaining fractional time between frames
@@ -2161,7 +2193,7 @@ function frame(now) {
   );
 
   const charging = input.charging;
-  $('powerwrap').classList.toggle('shooting', charging?.type === 'shoot');
+  $('powerwrap').classList.toggle('shooting', !restart && charging?.type === 'shoot');
   $('powerwrap').style.opacity = charging ? 1 : 0;
   if (charging) $('powerbar').style.width = `${input.chargePower() * 100}%`;
 
@@ -2174,7 +2206,8 @@ window.pp = { get game() { return game; }, get wc() { return wc; }, booth };
 
 // dev shortcut: ?autostart[&stadium=day|sunset|night][&mode=3|5|11]
 const qs = new URLSearchParams(location.search);
-if (qs.has('autostart')) {
+if (['corner','throwin'].includes(qs.get('drill'))) startDrill(qs.get('drill'));
+else if (qs.has('autostart')) {
   if (qs.get('stadium')) sel.stadium = qs.get('stadium');
   startSP(null, qs.get('mode') ?? '11');
 }
