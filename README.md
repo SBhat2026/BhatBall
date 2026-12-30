@@ -60,67 +60,32 @@ Then open **http://localhost:8000** in your browser. (`python3` is preinstalled 
 
 ## 🌐 Multiplayer
 
-Click **🌐 Online Room**, pick a **connection mode**, host a room, share the
-4-letter code. All modes play identically — they differ only in how packets get
-from a joiner to the host. **Nothing needs installing for any of them except the
-last one.**
+Open **Online Room**, host, then share the invite link. For manual entry, use the
+same connection mode and four letters. Anyone with the code can join. Play
+1v1, street 3v3 or 5v5, or a knockout cup. Extra players can spectate.
 
-| | ⚡ **Same Wi-Fi** (default) | 🌍 **Anywhere** | 🖧 **LAN server** |
-|---|---|---|---|
-| Gameplay path | browser → browser, local candidates only | browser → browser, relay if needed | browser → `server.js` → browser |
-| Needs installing | nothing | nothing | Node, `npm install`, `npm start` |
-| Needs internet | only to trade the 4-letter code | yes | **no — works fully offline** |
-| Typical latency | 1–3ms | 1–3ms same Wi-Fi, 30–80ms relayed | 1–3ms |
-| Everyone must be… | on one Wi-Fi | anywhere | on one Wi-Fi, on the host's page |
+| Connection | Best for | How it works |
+|---|---|---|
+| Hosted (new default) | Different networks or blocked WebRTC | Encrypted WebSockets to one Cloudflare Durable Object per room |
+| Same Wi-Fi | Low latency on the same network | PeerJS signalling, then a direct link with internet peer fallback |
+| Anywhere | Direct internet play | WebRTC with STUN. Optional short-lived TURN via BHATBALL_ICE_URL |
+| LAN server | Offline local play | Run `npm ci && npm start` and open the printed LAN address on each device |
 
-**⚡ Same Wi-Fi** is the default and needs no setup at all. The room code is
-traded through the signalling cloud (a few hundred bytes), then the data channel
-is pinned to **local candidates only** — no STUN, no TURN — so gameplay is a
-straight hop across the room. Open the game however you like: this page, the
-offline file, a USB copy. If the two of you turn out not to be on one network, no
-candidate pair forms and the joiner **falls back to Anywhere automatically** after
-~7 seconds; the readout then says so. A host always gathers full ICE, so a room
-started in Same Wi-Fi mode is still joinable from anywhere.
+Keep the host tab open and active. Its browser runs physics and AI. Hosted
+rooms reserve seats for 20 seconds during brief drops in the same tab. A
+refresh loses the private reconnect token. Leaving as host ends the room.
+The latency display measures a round trip through the host browser. Playback
+adapts to packet timing, so actual delay depends on device and network.
 
-**🌍 Anywhere** runs over the open internet **independent of how you loaded the
-game** — even a double-clicked offline file can host a room.
+### Development checks
 
-**🖧 LAN server** is the old `?ws` mode. It's the only one that needs `npm start`
-and the only one that works with the internet completely unplugged (no signalling
-cloud at all). The card appears only when a server is actually running.
-
-Your name, mode choice, and **Copy invite link** (a `?room=CODE` deep link that
-opens the lobby with the code filled in) are all remembered to save typing. The
-lobby and the in-match pill show the live round trip to the host, so you can see
-what a mode actually costs you.
-
-- **⚔️ 1v1** — host vs first joiner, full 11v11.
-- **🏆 Knockout Cup** — every human seeded into a golden-goal bracket, CPU nations fill the rest.
-- **🛹 3v3 / ⚡ 5v5 street** — small pitch, one player per person, bot goalkeepers, AI fills empty spots. Extra joiners spectate.
-
-### If a join hangs (restrictive network) — try in this order
-
-1. **Both on the same Wi‑Fi? ⚡ Same Wi‑Fi mode is already the default** and
-   needs nothing installed — it skips STUN and TURN entirely, so a blocked relay
-   can't stop it. Only the room-code handshake goes out to the internet. If even
-   that is blocked, run `npm install && npm start` on one machine, open the
-   printed `LAN: http://192.168.x.x:3080` address on both, and pick **🖧 LAN
-   server** — that path touches no external service at all.
-2. **Different networks? Add a TURN relay on port 443.** Strict firewalls block
-   WebRTC's usual UDP but allow HTTPS (443). Free tier at
-   [metered.ca](https://www.metered.ca) gives you TURN over 443 that looks like
-   normal web traffic — set `window.BHATBALL_ICE_URL` in `index.html` (see the
-   commented block there). This is the single most reliable fix for school/office
-   Wi‑Fi.
-3. **Tether one side to a phone hotspot.** Cellular NAT + TURN almost always
-   connects when locked-down Wi‑Fi won't.
-
-STUN (built in) already covers most home networks; you only need the above when a
-network actively blocks WebRTC.
-
-**Rooms that used to work suddenly hang?** Check the TURN relay before anything
-else — `node tools/turn/check.mjs` (see `tools/turn/fly/README.md`). A stopped
-relay is invisible from inside the game.
+Run `npm ci`, `npm test`, then `npm run rooms:dev` from the repo root.
+In another terminal run `node tools/rooms/check.mjs`. To test two browsers,
+install Chromium with `npx playwright install chromium`, serve the game on
+localhost, and run `node tools/online-smoke.mjs http://localhost:3080 ws://127.0.0.1:8787`.
+For a separate deployment, update the allowed origins in tools/rooms/worker.js,
+use `npm run rooms:deploy`, then set BHATBALL_ROOMS in index.html to the wss
+endpoint. No paid features are required. Free account quotas apply.
 
 ## License
 

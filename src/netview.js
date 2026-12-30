@@ -16,11 +16,20 @@ const angLerp = (a, b, t) => {
   return a + d * t;
 };
 const _vt = new THREE.Vector3(); // scratch: predicted target velocity
-// Render this far behind the newest snapshot. With ~20Hz snapshots (50ms apart)
-// a ~110ms buffer keeps two real snapshots on hand to interpolate between, so
-// one lost/late packet doesn't stall — motion stays smooth at constant latency
-// instead of the rubber-band you get from chasing only the latest target.
-const RENDER_DELAY = 0.11;
+// Track packet spacing and jitter separately. Leave one frame of headroom
+// on clean links and widen quickly for bursts. Ease back to avoid visible jumps.
+export class PlaybackDelay {
+  interval = 1 / 30;
+  jitter = 0;
+  seconds = 0.055;
+  observe(gap) {
+    if (!(gap > 0 && gap < 0.5)) return;
+    this.jitter += 0.2 * (Math.abs(gap - this.interval) - this.jitter);
+    this.interval += 0.1 * (gap - this.interval);
+    const target = clamp(this.interval + 0.012 + this.jitter * 2, 0.045, 0.15);
+    this.seconds += clamp(target - this.seconds, -0.002, 0.012);
+  }
+}
 
 export class NetView {
   constructor(scene, teamADef, teamBDef, mode, myKey, ballStyle) {
@@ -64,6 +73,7 @@ export class NetView {
     this.marker = ring;
     scene.add(ring);
 
+    this.delay = new PlaybackDelay();
     this.snap = null;
     this.buf = []; // interpolation buffer: [{ t, p, b }] timestamped on arrival
     // Client-side prediction of the LOCAL player (mirrors the host's human
@@ -101,6 +111,7 @@ export class NetView {
   }
 
   applySnapshot(s) {
+    if (s.seq != null && s.seq <= this.snap?.seq) return false;
     this.snap = s;
     // Fire one-shot animations off the freshest data (a few ms of timing offset
     // on a flick/dive is imperceptible; positions are what get interpolated).
@@ -122,8 +133,10 @@ export class NetView {
     }
     // Timestamp on arrival and push into the interpolation buffer; trim history.
     const now = performance.now() / 1000;
+    if (s.seq && this.buf.length) this.delay.observe(now - this.buf.at(-1).t);
     this.buf.push({ t: now, p: s.p, b: s.b });
     while (this.buf.length > 2 && this.buf[1].t < now - 1) this.buf.shift();
+    return true;
   }
 
   // intent: { dir:{x,z}, sprint } for the locally-controlled player, or null
@@ -132,12 +145,12 @@ export class NetView {
     const mi = this.myIdx();
     const doPredict = this.predictEnabled && intent && mi >= 0;
 
-    // Render at (now - RENDER_DELAY), interpolating between the two snapshots
+    // Render at (now - this.delay.seconds), interpolating between the two snapshots
     // that straddle that render time. If we've starved (no fresh snapshot), the
     // pair collapses to the newest and we hold rather than drift/extrapolate.
     const buf = this.buf;
     if (buf.length) {
-      const rt = performance.now() / 1000 - RENDER_DELAY;
+      const rt = performance.now() / 1000 - this.delay.seconds;
       let i = buf.length - 1;
       while (i > 0 && buf[i].t > rt) i--;
       const A = buf[i];

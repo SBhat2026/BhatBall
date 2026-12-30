@@ -355,16 +355,20 @@
     <div class="card" style="max-width:640px;">
       <h1 style="font-size:26px;">🌐 Online Room</h1>
       <div id="lobbyChoice">
-        <div class="sub">Host a room, share the 4-letter code. Pick how the room connects — both modes play identically.</div>
+        <div class="sub">Host a room, share the 4-letter code. Pick how the room connects — everyone should choose the same connection.</div>
         <h2>Connection</h2>
         <div class="cardsRow" id="netModeRow">
+          <div class="miniCard hidden" id="modeHosted">
+            <b><span class="tag">Reconnect</span>Hosted</b>
+            <span>Play across networks through a shared room. Keeps your seat during brief drops.</span>
+          </div>
           <div class="miniCard" id="modeWIFI">
             <b><span class="tag" id="wifiTag">Fastest</span>⚡ Same Wi-Fi</b>
             <span>Browser to browser across the room — no relay in the path, nothing to install, nothing to run. Everyone must be on this Wi-Fi.</span>
           </div>
           <div class="miniCard" id="modeP2P">
-            <b><span class="tag" id="p2pTag">Works anywhere</span>🌍 Anywhere</b>
-            <span>Peer-to-peer over the internet, with a relay for locked-down networks. Friends can be on any Wi-Fi, any city.</span>
+            <b><span class="tag" id="p2pTag">Direct</span>🌍 Anywhere</b>
+            <span>Peer-to-peer over the internet. Some firewalls block direct play.</span>
           </div>
           <div class="miniCard hidden" id="modeSRV">
             <b><span class="tag" id="srvTag">No internet needed</span>🖧 LAN server</b>
@@ -514,31 +518,12 @@
     </div>
   </div>
 
-  <script src="./vendor/peerjs.min.js?v=20260907d"></script>
-  <!--
-    WebRTC ICE servers for Online Rooms. STUN handles same-wifi + most home
-    networks; the TURN relay (self-hosted coturn on Fly.io — see tools/turn/fly/)
-    covers the hard cases (symmetric NAT, coffee-shop/school/corporate wifi,
-    cellular) so rooms work on any network. Redeploy the relay to rotate creds.
-  -->
+  <script src="./vendor/peerjs.min.js?v=20261230a"></script>
   <script>
-    // Static ICE floor: STUN + our single self-hosted coturn relay. Kept as a
-    // baseline even when BHATBALL_ICE_URL is set (fetched servers are merged in).
-    window.BHATBALL_ICE = [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'turn:77.83.142.36:3478?transport=udp', username: 'bhatball', credential: 'IXUjgXcrTHVH2NiWgAx00wC1' },
-      { urls: 'turn:77.83.142.36:3478?transport=tcp', username: 'bhatball', credential: 'IXUjgXcrTHVH2NiWgAx00wC1' },
-      // TURN over 443 — passes strict school/office firewalls (looks like
-      // HTTPS). Served by coturn's aux-server listener (tools/turn/fly/).
-      { urls: 'turn:77.83.142.36:443?transport=udp', username: 'bhatball', credential: 'IXUjgXcrTHVH2NiWgAx00wC1' },
-      { urls: 'turn:77.83.142.36:443?transport=tcp', username: 'bhatball', credential: 'IXUjgXcrTHVH2NiWgAx00wC1' },
-    ];
-    // STRICT-FIREWALL / MULTI-REGION TURN (recommended for school Wi-Fi). Metered's
-    // free tier (50GB/mo) returns geo-distributed relays INCLUDING TURN over 443,
-    // which is the most reliable way through locked-down networks — and lower
-    // latency to distant players. Sign up at metered.ca, then set your URL:
-    // window.BHATBALL_ICE_URL =
-    //   'https://YOUR_SUBDOMAIN.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY';
+    // Set after deploying tools/rooms. WebRTC remains available independently.
+    window.BHATBALL_ROOMS ??= 'wss://bhatball-rooms.prismlab.workers.dev';
+    // Optional short-lived TURN credentials from your server.
+    // window.BHATBALL_ICE_URL = '/ice';
 
     // AI-styled custom faces via the Cloudflare Worker in tools/ai-proxy/
     // (keeps the Gemini key server-side + per-IP rate limited). Without this,
@@ -557,6 +542,6 @@
       "three/addons/": "./vendor/jsm/"
     } }
   </script>
-  <script type="module" src="./src/main.js?v=20260907d"></script>
+  <script type="module" src="./src/main.js?v=20261230a"></script>
 </body>
 </html>

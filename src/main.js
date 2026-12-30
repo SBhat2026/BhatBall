@@ -1,3 +1,4 @@
+import { Hosted } from './hosted.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -799,7 +800,7 @@ function openTabMenu() {
     const el = document.createElement('div');
     el.className = 'chip';
     el.style.minWidth = '150px';
-    el.innerHTML = `${flagHTML(teamDef.code)}<b>${p.num}</b>&nbsp;${p.name}&nbsp;<span style="color:#9aa2b1">${p.role}</span>`;
+    el.innerHTML = `${flagHTML(teamDef.code)}<b>${p.num}</b>&nbsp;${escapeText(p.name)}&nbsp;<span style="color:#9aa2b1">${p.role}</span>`;
     if (p.i === 0) { el.style.opacity = 0.4; el.style.cursor = 'default'; }
     else el.onclick = () => {
       if (game.kind === 'client') net?.sendInput({ e: [{ type: 'switchTo', idx: p.i }] });
@@ -832,29 +833,16 @@ let clientView = null;
 let clientTape = [];        // client-side rolling snapshot tape for replays
 
 // --- online room: connection mode --------------------------------------------
-// Three ways to run a room, all playing identically — the difference is only how
-// packets get from a joiner to the host:
-//   'wifi'   — DEFAULT. PeerJS trades the room code, then the data channel is
-//              pinned to local candidates only (no STUN, no TURN), so gameplay
-//              is a straight browser-to-browser hop across the room. Nothing to
-//              install and nothing to run: this is the fast local path WITHOUT
-//              npm. If the two aren't on one network no candidate pair forms and
-//              we fall back to 'p2p' automatically.
-//   'p2p'    — full ICE: STUN, plus our TURN relay for locked-down networks.
-//              Works between ANY two networks.
-//   'server' — the WebSocket relay in server.js (the old ?ws mode). The only one
-//              that needs NO internet whatsoever, and the only one that needs
-//              npm start. Offered solely when /lan-info proves it's there.
-export const BUILD = '2026-09-07d'; // shown in the lobby; bump when deploying
-const MODE_KEY = 'bhatball.netMode2'; // v2: 'lan' used to mean the server mode
+export const BUILD = '2026-12-30a';
+const MODE_KEY = 'bhatball.netMode2';
 const NAME_KEY = 'bhatball.playerName';
 const QS = new URLSearchParams(location.search);
-// ?ws / ?p2p / ?wifi force a mode (old links keep working). Otherwise: whatever
-// you picked last time, else Same Wi-Fi — the fast path costs nothing to try and
-// degrades to Anywhere on its own.
+const roomURL = window.BHATBALL_ROOMS;
 const storedMode = localStorage.getItem(MODE_KEY);
-const forcedMode = QS.has('ws') ? 'server' : QS.has('p2p') ? 'p2p' : QS.has('wifi') ? 'wifi' : null;
-let netMode = forcedMode || storedMode || 'wifi';
+const forcedMode = QS.has('ws') ? 'server' : QS.has('p2p') ? 'p2p' : QS.has('wifi') ? 'wifi' : QS.has('hosted') ? 'hosted' : null;
+let netMode = forcedMode || storedMode || (roomURL ? 'hosted' : 'wifi');
+if (netMode === 'hosted' && !roomURL) netMode = 'wifi';
+let hostedReady = null;
 let usingFallback = false; // this joiner asked for Wi-Fi and ended up on Anywhere
 // While a join is in flight the status line reports progress instead of
 // readiness — otherwise any later re-render (a probe resolving, a mode click)
@@ -868,6 +856,7 @@ let pingTimer = null;
 let statTimer = null;
 
 const MODE_UI = {
+  hosted: { card: 'modeHosted', label: 'Hosted' },
   wifi: { card: 'modeWIFI', label: '⚡ Same Wi-Fi' },
   p2p: { card: 'modeP2P', label: '🌍 Anywhere' },
   server: { card: 'modeSRV', label: '🖧 LAN server' },
@@ -920,6 +909,9 @@ async function probeLan() {
 }
 
 function setNetMode(m) {
+  if (joinPhase) return;
+  $('lanError').textContent = '';
+  if (m === 'wifi' || m === 'p2p') probeSignal().then(renderNetMode);
   if (m === 'server' && !lanInfo) return; // can't pick what isn't running
   netMode = m;
   usingFallback = false;
@@ -940,19 +932,20 @@ function renderLobbyStatus() {
   }
   // The LAN server mode needs a server; the other two need the room-code service.
   // Green means verified, not assumed.
-  const ready = netMode === 'server' ? !!lanInfo : (!!window.Peer && signalOk === true);
-  const blocked = netMode !== 'server' && signalOk === false;
+  const ready = netMode === 'hosted' ? hostedReady : netMode === 'server' ? !!lanInfo : (!!window.Peer && signalOk === true);
+  const blocked = netMode === 'hosted' ? hostedReady === false : netMode !== 'server' && signalOk === false;
   // The buttons stay LIVE while we're still checking. The check takes about a
   // second, and a player who clicks inside that second used to get nothing at
   // all — a disabled button swallows the click silently, which reads exactly
   // like a broken game. Only a mode that genuinely cannot be attempted (no
   // PeerJS at all, or the LAN server not running) disables anything.
-  const impossible = netMode === 'server' ? !lanInfo : !window.Peer;
+  const impossible = netMode === 'hosted' ? !roomURL : netMode === 'server' ? !lanInfo : !window.Peer;
   row.classList.toggle('ready', ready);
   row.classList.toggle('bad', blocked || impossible);
   for (const b of btns) { b.disabled = impossible; b.classList.toggle('dim', impossible); }
   $('btnHost').classList.toggle('ready', ready); // grey → green the moment it can host
-  if (ready && netMode === 'wifi') txt.textContent = 'Ready — host a room, no setup needed';
+  if (netMode === 'hosted') txt.textContent = ready ? 'Room service online' : blocked ? 'Room service unreachable. Retry or choose a direct connection.' : 'Checking hosted rooms…';
+  else if (ready && netMode === 'wifi') txt.textContent = 'Ready — host a room, no setup needed';
   else if (ready && netMode === 'server') txt.textContent = `Ready — LAN server on ${lanInfo.urls[0] || 'this Mac'}`;
   else if (ready) txt.textContent = 'Ready — room over the internet';
   else if (blocked) txt.textContent = 'Room codes couldn\'t be reached on this network — hosting may fail. Try anyway, or use the LAN server.';
@@ -965,16 +958,19 @@ function renderNetMode() {
   if (netMode === 'server' && lanProbeDone && !lanInfo) netMode = 'wifi';
   for (const [mode, ui] of Object.entries(MODE_UI)) $(ui.card).classList.toggle('sel', netMode === mode);
   // The server card only exists when something is actually listening.
+  $('modeHosted').classList.toggle('hidden', !roomURL);
   $('modeSRV').classList.toggle('hidden', !lanInfo);
   $('srvTag').textContent = 'No internet needed';
   $('wifiTag').textContent = netMode === 'wifi' ? 'Fastest · ready' : 'Fastest';
   const note = $('modeNote');
-  if (netMode === 'wifi') {
+  if (netMode === 'hosted') {
+    note.textContent = 'The host runs the match. Keep that tab open. Reconnect within 20 seconds to reclaim your seat.';
+  } else if (netMode === 'wifi') {
     note.innerHTML = 'Everyone opens the game <b>however they like</b> — this page, a shared file, anything — and types the code. No install, no server, no relay: gameplay goes straight across the Wi-Fi. Not on the same network? It switches to Anywhere by itself.';
   } else if (netMode === 'server') {
     note.innerHTML = `Joiners open <b>${lanInfo?.urls?.[0] || location.origin}</b> and type the code. Works with the internet completely unplugged — but this Mac has to keep <b>npm start</b> running.`;
   } else {
-    note.textContent = 'Joiners can be on any network — they only need the code. Falls back to the TURN relay on strict Wi-Fi.';
+    note.textContent = 'Joiners can be on any network — they only need the code. Use Hosted if a firewall blocks the connection.';
   }
   renderLobbyStatus();
 }
@@ -990,7 +986,10 @@ function openLobby() {
   $('lanName').value = $('lanName').value || localStorage.getItem(NAME_KEY) || '';
   $('buildStamp').textContent = `build ${BUILD}`;
   renderNetMode();
-  probeSignal().then(renderNetMode); // grey → green once codes are known to work
+  if (netMode !== 'hosted') probeSignal().then(renderNetMode);
+  if (roomURL) fetch(roomURL.replace(/^ws/, 'http') + '/health', { signal: AbortSignal.timeout(4000) })
+    .then(r => r.json()).then(d => { hostedReady = d.rooms === 1; })
+    .catch(() => { hostedReady = false; }).finally(renderNetMode);
   probeLan().then(renderNetMode);    // the server card appears if one is running
 }
 
@@ -1050,6 +1049,7 @@ function inviteLink() {
   u.search = ''; u.hash = '';
   if (netMode === 'server') u.searchParams.set('ws', '');
   else if (netMode === 'wifi') u.searchParams.set('wifi', '');
+  else u.searchParams.set(netMode, '');
   u.searchParams.set('room', $('roomCode').textContent.trim());
   return u.toString();
 }
@@ -1461,7 +1461,7 @@ function applyAvatars(match) {
 function attemptReconnect() {
   if (netRole !== 'client' || reconnectTries >= 3) {
     reconnectTries = 0; stopNetChatter();
-    showBanner('CONNECTION LOST', 2500); toMenu(); netRole = null; return;
+    $('lobby').classList.add('hidden'); showBanner('CONNECTION LOST', 2500); toMenu(); netRole = null; return;
   }
   reconnectTries++;
   showBanner(`RECONNECTING… (${reconnectTries}/3)`, 2200);
@@ -1477,9 +1477,14 @@ async function connectNet({ lanOnly = false } = {}) {
   // pins that WebRTC connection to local candidates (Same Wi-Fi mode). Same
   // handler names and message shapes either way, so nothing downstream of here
   // knows or cares which one it got.
-  net = netMode === 'server' ? new Net() : new RtcNet({ lanOnly });
+  net?.close();
+  netRole = null;
+  net = netMode === 'hosted' ? new Hosted(roomURL) : netMode === 'server' ? new Net() : new RtcNet({ lanOnly });
   await net.connect();
+  net.on('retry', () => showBanner('RECONNECTING…', 2200));
+  net.on('recovered', () => showBanner('BACK ONLINE', 1500));
   net.on('err', (m) => {
+    netRole = null;
     clearTimeout(hostTimer);
     joinPhase = null;
     $('lanError').textContent = m.msg;
@@ -1488,16 +1493,17 @@ async function connectNet({ lanOnly = false } = {}) {
   net.on('roster', (m) => { roster = m.roster; renderRoster(); renderNetStat(); });
   net.on('close', () => {
     if (!netRole) return;
-    if (netRole === 'client' && game?.kind === 'client') { attemptReconnect(); return; }
+    if (net instanceof RtcNet && netRole === 'client' && game?.kind === 'client') { attemptReconnect(); return; }
     stopNetChatter();
-    showBanner('CONNECTION LOST', 2500); toMenu(); netRole = null;
+    $('lobby').classList.add('hidden'); showBanner('CONNECTION LOST', 2500); toMenu(); netRole = null;
   });
 }
 
 let hostTimer = null;
 
 $('btnHost').onclick = async () => {
-  if (joinPhase) return; // an attempt is already in flight
+  if (joinPhase) return;
+  $('lanError').textContent = '';
   audio.init();
   usingFallback = false;
   // Say something the instant the button is pressed. Opening a room takes a
@@ -1518,7 +1524,8 @@ $('btnHost').onclick = async () => {
   // (ICE still picks the local pair for someone in the room) and it means a
   // joiner whose local attempt fails can fall back and still get in, instead of
   // hitting a host that can only ever talk to its own subnet.
-  try { await connectNet(); } catch { $('lanError').textContent = noRoomMsg(); return; }
+  try { await connectNet(); } catch { stopNetChatter(); renderLobbyStatus(); $('lanError').textContent = noRoomMsg(); return; }
+  remoteInputs.clear(); customDefs.clear(); avatars.clear(); cup = liveFixture = null;
   netRole = 'host';
   net.on('created', (m) => {
     clearTimeout(hostTimer);
@@ -1547,7 +1554,11 @@ $('btnHost').onclick = async () => {
     if (!ri) { ri = new RemoteInput(); remoteInputs.set(m.from, ri); }
     ri.apply(m.d);
   });
-  net.on('left', () => {});
+  net.on('left', ({id}) => {
+    remoteInputs.get(id)?.reset();
+    avatars.delete(id);
+    customDefs.delete(id);
+  });
   net.on('customteam', ({ from, def }) => { customDefs.set(from, def); });
   net.on('avatar', ({ from, d }) => {
     avatars.set(from, d);
@@ -1566,7 +1577,7 @@ $('btnHost').onclick = async () => {
   // everyone's faces so they render the match instead of sitting on a blank room
   net.on('join', ({ id }) => {
     if (liveFixture) net.to(id, liveFixture);
-    if (cup) net.to(id, { k: 'bracket', html: bracketHTML(), done: false });
+    if (cup) net.to(id, { k: 'bracket', rounds: cup.rounds, done: false });
     if (game?.kind === 'host' && game.match) {
       for (const [clientId, tex] of avatars) {
         const idx = seatGlobalIndex(game.match, clientId === 0 ? 'H' : String(clientId));
@@ -1585,7 +1596,7 @@ $('btnHost').onclick = async () => {
 // retry is automatic because "are we on the same Wi-Fi?" is a question the game
 // can answer for itself in a couple of seconds, and shouldn't ask the player.
 async function startJoin({ lanOnly }) {
-  try { await connectNet({ lanOnly }); } catch { $('lanError').textContent = noRoomMsg(); return; }
+  try { await connectNet({ lanOnly }); } catch { stopNetChatter(); renderLobbyStatus(); $('lanError').textContent = noRoomMsg(); return; }
   netRole = 'client';
   if (lanOnly) {
     net.on('err', (m) => {
@@ -1624,14 +1635,22 @@ async function startJoin({ lanOnly }) {
 }
 
 $('btnJoin').onclick = () => {
-  if (joinPhase) return; // an attempt is already in flight
+  if (joinPhase) return;
+  $('lanError').textContent = '';
   audio.init();
   usingFallback = false;
+  if (!/^[A-Z]{4}$/.test($('lanCode').value)) {
+    $('lanError').textContent = 'Enter the four letters of the room code.';
+    return;
+  }
   joinPhase = netMode === 'wifi' ? 'Looking for the room on this Wi-Fi…' : 'Connecting…';
   renderLobbyStatus();
   startJoin({ lanOnly: netMode === 'wifi' });
 };
 
+function escapeText(text) {
+  return String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
 function renderRoster() {
   const list = $('rosterList');
   list.innerHTML = '';
@@ -1639,7 +1658,7 @@ function renderRoster() {
     const t = r.team != null ? TEAMS[r.team] : null;
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:6px 10px;background:#fafbfd;border-radius:10px;';
-    row.innerHTML = `<b>${r.name}</b>${r.id === 0 ? ' <span style="color:#9aa2b1;font-size:11px;">HOST</span>' : ''}
+    row.innerHTML = `<b>${escapeText(r.name)}</b>${r.id === 0 ? ' <span style="color:#9aa2b1;font-size:11px;">HOST</span>' : ''}
       <span style="margin-left:auto;">${t ? chipHTML(t) : '<span style="color:#c9ced8">picking…</span>'}</span>`;
     list.appendChild(row);
   }
@@ -1848,19 +1867,19 @@ $('btnNextMatch').onclick = () => {
 };
 $('btnCupExit').onclick = () => { cup = null; $('bracketOverlay').classList.add('hidden'); $('lobby').classList.remove('hidden'); };
 
-function bracketHTML() {
+function bracketHTML(rounds = cup.rounds) {
   let html = '';
-  cup.rounds.forEach((round) => {
+  rounds.forEach((round) => {
     const title = round.length === 1 ? 'Final' : round.length === 2 ? 'Semis' : round.length === 4 ? 'Quarters' : `Round of ${round.length * 2}`;
     html += `<div style="min-width:170px;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#9aa2b1;margin-bottom:6px;">${title}</div>`;
     for (const m of round) {
       const row = (e, win) => e
         ? `<div style="display:flex;gap:6px;align-items:center;${win ? 'font-weight:800;' : 'opacity:.75;'}">
-             ${e.team != null ? flagHTML(TEAMS[e.team].code) : '<span class="sw" style="width:10px;height:10px;border-radius:3px;background:#ddd"></span>'}
-             ${e.name}${e.clientId === null ? ' <span style="font-size:10px;color:#b5bac4">CPU</span>' : ''}</div>`
+             ${TEAMS[e.team] ? flagHTML(TEAMS[e.team].code) : '<span class="sw" style="width:10px;height:10px;border-radius:3px;background:#ddd"></span>'}
+             ${escapeText(e.name)}${e.clientId === null ? ' <span style="font-size:10px;color:#b5bac4">CPU</span>' : ''}</div>`
         : '<div style="color:#c9ced8">—</div>';
       html += `<div style="background:#fafbfd;border-radius:10px;padding:7px 10px;margin-bottom:7px;font-size:12.5px;">
-        ${row(m.e1, m.winner === m.e1)}${row(m.e2, m.winner === m.e2)}</div>`;
+        ${row(m.e1, m.winner && m.winner.team === m.e1?.team && m.winner.clientId === m.e1?.clientId)}${row(m.e2, m.winner && m.winner.team === m.e2?.team && m.winner.clientId === m.e2?.clientId)}</div>`;
     }
     html += '</div>';
   });
@@ -1868,7 +1887,7 @@ function bracketHTML() {
 }
 function renderBracket() { $('bracketView').innerHTML = bracketHTML(); }
 function castBracket(done = false) {
-  castAll({ k: 'bracket', html: bracketHTML(), done });
+  castAll({ k: 'bracket', rounds: cup.rounds, done });
 }
 
 // --- client: cast handling ----------------------------------------------------------
@@ -1898,7 +1917,7 @@ function handleCast(d) {
       break;
     case 'snap':
       if (clientView) {
-        clientView.applySnapshot(d);
+        if (!clientView.applySnapshot(d)) break;
         setScore(d.sc[0], d.sc[1], d.ck);
         // roll a client-side tape from incoming snapshots for the Replay Theater
         clientTape.push({ ps: d.p, b: d.b });
@@ -1944,7 +1963,8 @@ function handleCast(d) {
       }, 3200);
       break;
     case 'bracket':
-      $('bracketView').innerHTML = d.html;
+      if (!Array.isArray(d.rounds)) break;
+      $('bracketView').innerHTML = bracketHTML(d.rounds);
       $('btnNextMatch').style.display = 'none';
       $('btnCupExit').style.display = d.done ? '' : 'none';
       if (!game) $('bracketOverlay').classList.remove('hidden');
@@ -1956,6 +1976,8 @@ function handleCast(d) {
       showBanner('HOST ENDED MATCH', 2000);
       break;
     case 'hostleft':
+      netRole = null; stopNetChatter(); net?.close(); net = null;
+      $('lobby').classList.add('hidden');
       toMenu();
       showBanner('HOST LEFT', 2500);
       break;
@@ -1999,7 +2021,7 @@ function frame(now) {
     if (clientSide && net) {
       game.sendT -= dt;
       if (game.sendT <= 0 || gameplay.length) {
-        game.sendT = 1 / 30;
+        game.sendT = Math.min(0, game.sendT) + 1 / 30;
         net.sendInput({ a: input.moveDir(), s: input.sprinting(), e: gameplay, m: input.aimPoint() });
       }
     }
@@ -2096,11 +2118,11 @@ function frame(now) {
     const throwSp = spNow?.kind === 'throwin' && spNow.taker.pos.z > 0 ? spNow : null;
     game.cam.update(dt, game.match.ball, hero, throwSp);
 
-    // cast snapshots at 20Hz (paired with the client's ~110ms interp buffer)
+    // cast snapshots at 30Hz, retaining fractional time between frames
     if (game.kind === 'host' && net) {
       game.castT -= dt;
       if (game.castT <= 0) {
-        game.castT = 1 / 20;
+        game.castT += 1 / 30;
         castAll(encodeSnapshot(game.match));
       }
     }

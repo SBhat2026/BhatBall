@@ -61,22 +61,8 @@ PW=$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
 fly secrets set -a bhatball-turn TURN_PASSWORD="$PW"   # triggers a redeploy
 ```
 
-Update the two `credential` values in `index.html` to match, then redeploy the
-site.
-
-## Verify it relays
-
-Browser console anywhere, or the [Trickle-ICE tester](https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/)
-with `turn:77.83.142.36:3478` + the creds — expect a **relay** candidate. A quick
-console check:
-
-```js
-const pc = new RTCPeerConnection({ iceTransportPolicy:'relay', iceServers:[
-  {urls:'turn:77.83.142.36:3478?transport=udp',username:'bhatball',credential:'<PW>'}]});
-pc.createDataChannel('x');
-pc.onicecandidate = e => e.candidate && /typ relay/.test(e.candidate.candidate) && console.log('RELAY OK', e.candidate.candidate);
-pc.createOffer().then(o=>pc.setLocalDescription(o));
-```
+Use a service that issues short-lived TURN credentials and configure
+BHATBALL_ICE_URL in index.html. Never ship the password in a public client.
 
 ## Capacity / cost
 

@@ -26,7 +26,12 @@ export class Net {
 
   on(t, fn) { this.handlers[t] = fn; }
   close() { this.ws?.close(); }
-  send(obj) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(obj)); }
+  send(obj) {
+    if (this.ws?.readyState !== 1) return;
+    // Drop superseded state under backpressure, never buttons or control messages.
+    if (this.ws.bufferedAmount > 8192 && (obj.d?.k === 'snap' || (obj.t === 'input' && !obj.d.e?.length))) return;
+    this.ws.send(JSON.stringify(obj));
+  }
 
   create(name, team) { this.send({ t: 'create', name, team }); }
   join(code, name) { this.send({ t: 'join', code, name }); }
@@ -50,6 +55,7 @@ export class RemoteInput {
     this.charging = null;
     this.aim = null; // client's mouse aim on the pitch plane
   }
+  reset() { Object.assign(this, new RemoteInput()); }
   moveDir() { return this.axis; }
   sprinting() { return this.sprint; }
   chargePower() { return 0; }
@@ -59,10 +65,19 @@ export class RemoteInput {
     // them across the unreliable/reliable channels), so only touch a field when
     // that packet actually carries it — else an events-only packet would zero
     // the player's movement, and a movement packet would look like sprint off.
-    if (d.a) this.axis = d.a;
+    if (!d) return;
+    const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
+    if (point(d.a)) {
+      const len = Math.max(1, Math.hypot(d.a.x,d.a.z));
+      this.axis = { x:d.a.x / len, z:d.a.z / len };
+    }
     if (d.s !== undefined) this.sprint = !!d.s;
-    if (d.m !== undefined) this.aim = d.m;
-    if (d.e?.length) this.queue.push(...d.e);
+    if (d.m !== undefined) this.aim = point(d.m) ? d.m : null;
+    if (Array.isArray(d.e)) for (const e of d.e.slice(0,8)) {
+      if (!e || this.queue.length >= 24 || (e.aim && !point(e.aim))) continue;
+      if (e.type === 'switchTo' && !Number.isInteger(e.idx)) continue;
+      this.queue.push({ ...e, power: Number.isFinite(e.power) ? Math.max(0, Math.min(1,e.power)) : 0 });
+    }
   }
   takeEvents() { const q = this.queue; this.queue = []; return q; }
 }
@@ -105,7 +120,7 @@ export function encodeSnapshot(match) {
     st[key] = r2(p.sta);
   }
   return {
-    k: 'snap',
+    k: 'snap', seq: match.snapshotSeq = (match.snapshotSeq || 0) + 1,
     p: players,
     b: [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)],
     sc: [match.scoreA, match.scoreB],

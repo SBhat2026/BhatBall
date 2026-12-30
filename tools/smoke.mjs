@@ -1,7 +1,7 @@
 // Real-browser smoke: menu, kits, throw-in set piece, goal replay + Enter skip,
 // scoreline mood, and the World Cup overlay. Run with a local server up:
 //   python3 -m http.server 8009 &   then   node tools/smoke.mjs [url]
-import { chromium } from '/Users/siddhantbhat/bhatbot/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 
 const URL = process.argv[2] || 'http://localhost:8009';
 let failures = 0;
