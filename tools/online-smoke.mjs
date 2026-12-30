@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const url = process.argv[2] || 'http://127.0.0.1:8147';
-const browser = await chromium.launch({ args:['--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch(process.env.METAL ? { channel:'chromium',args:['--use-angle=metal'] } : { args:['--enable-unsafe-swiftshader'] });
 const errors = [];
 const player = async () => {
   const page = await browser.newPage({ viewport:{ width:800,height:540 } });
@@ -34,9 +34,10 @@ try {
   const seat = await g.evaluate(() => window.pp.game.view.myKey);
   console.log('Match live, seat', seat);
   await g.evaluate(() => { window.before = window.pp.game; window.roomSocket.close(); });
-  await g.waitForFunction(() => window.pp.game !== window.before && window.pp.game?.view?.myIdx() >= 0);
+  await g.waitForFunction(() => window.pp.game === window.before && window.pp.game.recoveries === 1 && window.pp.game?.view?.myIdx() >= 0);
   assert.equal(await g.evaluate(() => window.pp.game.view.myKey), seat);
   await g.waitForFunction(() => window.pp.game.view.buf.length >= 6);
+  await g.waitForTimeout(4200); // allow two new ping samples after the socket resumes
   console.log(await g.evaluate(() => [document.querySelector('#netPill').textContent,
     Math.round(window.pp.game.view.delay.seconds*1000)+'ms interpolation']));
   await h.evaluate(() => {

@@ -26,7 +26,7 @@ import { animateRig, setFace, buildRig } from './rig.js';
 import { makeAvatar, faceTexture, aiEnabled } from './avatar.js';
 import {
   PLAYER_POOL, poolByRole, roleOf, BUDGET, squadCost, squadRating,
-  defaultSquad, randomSquad, buildCustomDef, KIT_NAMES, saveSquad, loadSquad, squadState,
+  defaultSquad, randomSquad, buildCustomDef, KIT_NAMES, kitSwatch, saveSquad, loadSquad, squadState,
 } from './customteam.js';
 import { awardMatch, summary as progressSummary, BADGES } from './progress.js';
 import { listReplays, saveReplay, deleteReplay, clearReplays, exportReplay, importReplay, replayLabel } from './theater.js';
@@ -1649,7 +1649,16 @@ $('btnHost').onclick = async () => {
     avatars.delete(id);
     customDefs.delete(id);
   });
-  net.on('customteam', ({ from, def }) => { customDefs.set(from, def); });
+  net.on('customteam', ({ from, def }) => {
+    // Rebuild from the local roster and kit palette before accepting a guest XI.
+    if (!def?.custom || !Array.isArray(def.xi) || def.xi.length !== 11 || typeof def.name !== 'string') return;
+    const players=def.xi.map((entry,i)=>PLAYER_POOL.find(p=>p.name===entry?.[1] && p.num===entry?.[0] && p.role===roleOf(i)));
+    const kit=KIT_NAMES.find(k=>kitSwatch(k)===def.home?.shirt);
+    const away=KIT_NAMES.find(k=>kitSwatch(k)===def.away?.shirt);
+    if (players.every(Boolean) && kit && away && squadCost(players)<=BUDGET) {
+      customDefs.set(from,buildCustomDef(players,{name:def.name,kit,away}));
+    }
+  });
   net.on('avatar', ({ from, d }) => {
     avatars.set(from, d);
     // if a match is live, decal it onto that player now and tell everyone
@@ -1755,7 +1764,10 @@ function renderRoster() {
 }
 
 function castAll(d) {
-  if (d?.k === 'fixture') liveFixture = d; // remember so late joiners can be caught up
+  if (d?.k === 'fixture') {
+    d.fixtureId = Date.now();
+    liveFixture = d;
+  }
   if (netRole === 'host' && net) net.cast(d);
 }
 
@@ -1988,9 +2000,19 @@ function handleCast(d) {
       if (game?.kind === 'client' && d.fact) booth.receive(d.fact);
       break;
     case 'fixture': {
+      if (d.fixtureId && game?.kind==='client' && clientFixture?.fixtureId===d.fixtureId
+          && clientView?.myKey===String(myId)) {
+        // Same session after a short drop. Keep shaders, meshes and the replay
+        // tape. Old interpolation history cannot span the missing interval.
+        clientView.buf.length = 0;
+        clientView.pred = null;
+        clientView.snap = null;
+        game.recoveries=(game.recoveries||0)+1;
+        break;
+      }
       booth.broadcast = null;
       booth.attach(null);
-      clientFixture = { aDef: d.aDef ?? TEAMS[d.a], bDef: d.bDef ?? TEAMS[d.b], mode: d.mode ?? '11' };
+      clientFixture = { fixtureId:d.fixtureId, stadium:d.stadium, ball:d.ball, aDef: d.aDef ?? TEAMS[d.a], bDef: d.bDef ?? TEAMS[d.b], mode: d.mode ?? '11' };
       clientFixture.kits = resolveKits(clientFixture.aDef, clientFixture.bDef);
       clientSide = d.sides[myId] ?? null;
       setField(clientFixture.mode);
@@ -2038,7 +2060,7 @@ function handleCast(d) {
             saveReplay({
               aDef: clientFixture.aDef, bDef: clientFixture.bDef,
               aCode: clientFixture.aDef.code, bCode: clientFixture.bDef.code,
-              mode: clientFixture.mode, stadium: 0, ball: clientFixture.ball ?? 0,
+              mode: clientFixture.mode, stadium: clientFixture.stadium, ball: clientFixture.ball ?? 0,
               score: null, scorer: null,
               meta: { goalSign: Math.sign(d.x || 1), scorerGi: -1 },
               frames: clientTape.map((f) => ({ ps: f.ps, b: f.b })),
